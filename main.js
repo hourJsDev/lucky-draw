@@ -72,7 +72,7 @@ function idleLighting(context,t){
  c.restore()
  c.save();layout()
  c.globalCompositeOperation='lighter'
- for(const {chairs,anchor,section,row} of aisleLights){
+ for(const {chairs,section,row} of aisleLights){
  const points=chairs.map(seat=>seat.aisle(0,0,28))
  const col=colors[section]
  const phase=(t*.21+row*.08+section*.18)%1
@@ -86,13 +86,7 @@ function idleLighting(context,t){
  c.globalAlpha=.58
  path([a,b,d],null,trail,1.8)
  glow(...b,16,col+'99',.5)
- if(renderIn3D()){
- const [x,y]=anchor.aisle(section===2?-26:26,21,0)
- c.save()
- c.globalAlpha=1;c.globalCompositeOperation='source-over'
- text(row+1,x,y,14,'#f3f3f0')
- c.restore()
- }
+
  }
  c.restore()
  resetCamera()
@@ -238,10 +232,8 @@ function paint(){
  for(let r=0;r<rows[i].length;r++){
  let row=group.filter(a=>a.r===r)
  let edge=row.map(a=>a.aisle(0,0,28))
- aisleLights.push({chairs:row,anchor:i===2?row.at(-1):row[0],section:i,row:r})
+ aisleLights.push({chairs:row,section:i,row:r})
  path(edge,null,col+'55',1.6)
- let [ax,ay]=(i===2?row.at(-1):row[0]).aisle(i===2?-26:26,21,0)
- if(!renderIn3D())text(r+1,ax,ay,12,'#e3eaffbb')
  }
  }
  if(!renderIn3D())for(let a of order)chair(a,history.includes(a.id)?4:a.s)
@@ -309,7 +301,7 @@ function draw(i){
  stamp=start+duration-zoomLength
  $('main').classList.remove('lobby-arrival')
  $('main').classList.add('drawing','suspense')
- let highlighted, nextHighlight=0
+ let highlighted, nextHighlight=0, revealOrigin
  const center=list.reduce((sum,seat)=>sum.add(seat.pos),new Vector3()).divideScalar(list.length)
  const focus=list.reduce((best,seat)=>seat.pos.distanceToSquared(center)<best.distanceToSquared(center)?seat.pos:best,list[0].pos)
  function tick(now){
@@ -317,11 +309,17 @@ function draw(i){
  if(now>=stamp){
  mode='zoom'
  $('main').classList.remove('suspense')
- reveal(now,win)
+ reveal(now,win,revealOrigin)
  return
  }
  if(!reduced.matches||elapsed>=nextHighlight){
- const visible=orbit(elapsed,list,focus)
+ const view=orbit(elapsed,list,focus)
+ const visible=view.visible
+ revealOrigin={
+   eye:camera.position.clone(),
+   target:view.target,
+   anchor:win.point(0,25,facing(win)<8?5:12)
+ }
  if(elapsed>=nextHighlight||!visible.includes(highlighted)){
  const candidates=visible.filter(seat=>seat!==highlighted)
  const pool=candidates.length?candidates:visible
@@ -341,12 +339,12 @@ function orbit(elapsed,list,focus){
  const travel=progress<ramp?progress**2/(2*ramp):
  progress>1-ramp?1-ramp-(1-progress)**2/(2*ramp):progress-ramp/2
  const yaw=Math.PI+2*Math.PI*travel/(1-ramp)
- const edge=Math.min(1,progress/ramp,(1-progress)/ramp)
+ const edge=Math.min(1,progress/ramp)
  const amount=edge*edge*(3-2*edge)
  const target=homeTarget.clone().lerp(focus,amount)
  const pitch=Math.asin(.67)+amount*(.09-.145*Math.cos(2*yaw))
  // Pull back slightly so more foreground seats stay in frame during the orbit.
- const distance=D-amount*((active===3?145:active===1?285:355)+45*Math.sin(3*yaw))
+ const distance=D-amount*(active===3?145:active===1?285:355)
  camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(target)
  if(!reduced.matches){
  const blend=1-Math.min(1,elapsed/1150)
@@ -359,7 +357,7 @@ function orbit(elapsed,list,focus){
  const [x,y]=seat.point(0,26,0)
  return Math.abs(x-720)<540&&y>155&&y<625
  })
- return visible.length?visible:list
+ return {visible:visible.length?visible:list,target}
 }
 // Cache the upholstery and numerals once. Project each panel onto the
 // chair's local axes so perspective still changes throughout the flight.
@@ -371,7 +369,7 @@ function panel(p,number){
  panels.set(key,tile)
  return tile
 }
-function fly(ms,lit,zoom=0,returnProgress=0){
+function fly(ms,lit,zoom=0,returnProgress=0,originAnchor=lit.startPoint){
  const t=reduced.matches?0:ms/1000
  const pulse=reduced.matches?0:Math.exp(-9*(t%.4))
  c=overlay;c.clearRect(0,0,W,H)
@@ -382,7 +380,7 @@ function fly(ms,lit,zoom=0,returnProgress=0){
  let dx=0,dy=0
  if(zoom>0){
  const [x,y]=lit.point(0,25,facing(lit)<8?5:12)
- const [sx,sy]=lit.startPoint
+ const [sx,sy]=originAnchor
  const pan=1-(1-zoom)**2
  dx=sx+(720-sx)*pan-x;dy=sy+((renderIn3D()?362:335)-sy)*pan-y
  c.translate(dx,dy)
@@ -546,25 +544,25 @@ function positionLobbyCamera(time){
  camera.lookAt(sweepAim)
  camera.updateMatrixWorld()
 }
-function moveCamera(a,t,drift){
+function moveCamera(a,t,drift,origin){
  // Orbit the winning seat itself. Finish on its local -Z axis, facing the cushion.
  const aim=a.pos.clone().add(new Vector3(0,25,5).applyAxisAngle(up,a.yaw))
- const initial=home.clone().sub(aim)
+ const initial=(origin?.eye??home).clone().sub(aim)
  const startYaw=Math.atan2(initial.x,initial.z)
  const arc=a.yaw+Math.PI-startYaw
  const turn=Math.atan2(Math.sin(arc),Math.cos(arc))
  const u=Math.min(1,t/.94)
- const angle=startYaw+turn*u*u*(3-2*u)+.54*Math.sin(Math.PI*u)+.145*Math.sin(drift*.81)*(1-Math.exp(-drift*2))
- const pitch=Math.asin(initial.y/initial.length())*(1-t)+(renderIn3D()?.76:.39)*t+.19*Math.sin(Math.PI*t)+.016*(1-Math.cos(drift*1.43))
+ const angle=startYaw+turn*u*u*(3-2*u)+(origin?0:.54*Math.sin(Math.PI*u))+.145*Math.sin(drift*.81)*(1-Math.exp(-drift*2))
+ const pitch=Math.asin(initial.y/initial.length())*(1-t)+(renderIn3D()?.76:.39)*t+(origin?0:.19*Math.sin(Math.PI*t))+.016*(1-Math.cos(drift*1.43))
  const distance=initial.length()*Math.pow(247/initial.length(),t)
  const offset=new Vector3(Math.sin(angle)*Math.cos(pitch),Math.sin(pitch),Math.cos(angle)*Math.cos(pitch)).multiplyScalar(distance)
  camera.position.copy(aim).add(offset)
- camera.lookAt(homeTarget.clone().lerp(aim,1-(1-t)**3))
+ camera.lookAt((origin?.target??homeTarget).clone().lerp(aim,1-(1-t)**3))
  camera.updateMatrixWorld()
 }
-function closeup(a,t,elapsed=zoomLength,returnProgress=0){
- moveCamera(a,t,Math.max(0,elapsed-zoomLength)/1000)
- fly(lockTime+elapsed,a,t,returnProgress)
+function closeup(a,t,elapsed=zoomLength,returnProgress=0,origin){
+ moveCamera(a,t,Math.max(0,elapsed-zoomLength)/1000,origin)
+ fly(lockTime+elapsed,a,t,returnProgress,origin?.anchor)
 }
 function drawWinnerCaption(a,enter){
  c.save();c.translate(W/2,H*.5);const unit=H/820;c.scale(unit,unit)
@@ -578,12 +576,12 @@ function drawWinnerCaption(a,enter){
  text(names[a.s].toUpperCase()+' SECTION',0,166,23,colors[a.s])
  text('Row '+(a.r+1)+'  ·  Seat '+(a.j+1),0,222,57,'#ffe4a3',700,'Georgia')
  c.restore()}
-function reveal(now,a){
+function reveal(now,a,origin){
  const raw=Math.min(1,(now-stamp)/zoomLength)
  // Start moving on the very first frame, then ease into the final composition.
  const m=reduced.matches?1:raw+raw*(1-raw)*(1.36*raw-.36)
- if(raw<1)closeup(a,m,raw*zoomLength)
- if(raw<1){frame=requestAnimationFrame(v=>reveal(v,a));return}
+ if(raw<1)closeup(a,m,raw*zoomLength,0,origin)
+ if(raw<1){frame=requestAnimationFrame(v=>reveal(v,a,origin));return}
  history.push(a.id);store()
  $('main').classList.remove('drawing');$('main').classList.add('reveal')
  mode='win';$('#status').textContent='Winner · '+a.label

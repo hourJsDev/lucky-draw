@@ -32,24 +32,22 @@ const {resolve}=require('node:path')
  await verifyFrame()
  await page.evaluate(()=>document.exitFullscreen())
  await page.screenshot({path:'/private/tmp/auditorium-idle.png'})
- // Row markers follow the camera projection during the lobby sweep.
- const sampleRow=()=>page.evaluate(()=>{
- const context=document.querySelector('#snow').getContext('2d')
- if(!window.rowMarker){
- const draw=context.fillText.bind(context)
- context.fillText=(label,x,y,...args)=>{
- if(label===1&&context.fillStyle==='#f3f3f0')window.rowMarker=[x,y]
- draw(label,x,y,...args)
- }
- }
- return window.rowMarker
+ // Aisle lighting follows the lobby camera, and the lobby shows no numeric row labels.
+ await page.evaluate(()=>{
+ const ctx=document.querySelector('#snow').getContext('2d')
+ const line=ctx.lineTo.bind(ctx),stroke=ctx.stroke.bind(ctx),text=ctx.fillText.bind(ctx)
+ let point
+ window.lobbyNumbers=[]
+ ctx.lineTo=(x,y)=>{point=[x,y];line(x,y)}
+ ctx.stroke=(...args)=>{if(Math.abs(ctx.lineWidth-1.8)<.001&&point)window.aislePoint=point;stroke(...args)}
+ ctx.fillText=(value,...args)=>{if(/^\d+$/.test(value))window.lobbyNumbers.push(value);text(value,...args)}
  })
- await sampleRow()
  await page.clock.fastForward(850)
- const firstRow=await sampleRow()
+ const first=await page.evaluate(()=>window.aislePoint)
  await page.clock.fastForward(2500)
- const laterRow=await sampleRow()
- assert(Math.hypot(firstRow[0]-laterRow[0],firstRow[1]-laterRow[1])>2)
+ const later=await page.evaluate(()=>window.aislePoint)
+ assert(Math.hypot(first[0]-later[0],first[1]-later[1])>2)
+ assert.deepEqual(await page.evaluate(()=>window.lobbyNumbers),[])
  for(let key=1;key<=4;key++){
  await page.keyboard.press('Control+'+key)
  await page.keyboard.press('Control+5')
