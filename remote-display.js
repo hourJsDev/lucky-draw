@@ -6,12 +6,13 @@ export function setupPhoneRemote({snapshot, act, unlockSound}){
   const status=document.querySelector('#phone-status')
   const disconnect=document.querySelector('#phone-disconnect')
   const auth=window.luckyRemoteHost
+  const online=auth?.online===true
   let events, paired=false, generation=0
 
   function request(action,data={}){
     return fetch('/display/'+action,{
       method:'POST',
-      headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},
+      headers:online?{'Content-Type':'application/json'}:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},
       body:JSON.stringify(data)
     }).then(async response=>{
       const result=await response.json()
@@ -21,7 +22,7 @@ export function setupPhoneRemote({snapshot, act, unlockSound}){
   }
 
   if(auth){
-    events=new EventSource('/display/events?auth='+encodeURIComponent(auth))
+    events=new EventSource(online?'/display/events':'/display/events?auth='+encodeURIComponent(auth))
     events.onmessage=event=>{
       const {action,id}=JSON.parse(event.data)
       const message=paired?act(action):'Open Phone remote on the display to pair a phone.'
@@ -53,7 +54,7 @@ export function setupPhoneRemote({snapshot, act, unlockSound}){
       qr.src=result.qr
       link.href=result.link
       qr.hidden=link.hidden=disconnect.hidden=false
-      status.textContent='Scan with your phone’s camera while both devices are on the same Wi-Fi.'
+      status.textContent=online?'Scan with your phone’s camera. Both devices need internet access.':'Scan with your phone’s camera while both devices are on the same Wi-Fi.'
     }catch(error){
       if(attempt===generation)status.textContent=error.message
     }

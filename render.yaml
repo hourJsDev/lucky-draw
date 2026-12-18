@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: nlf-ccv-lucky-draw-remote
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: LUCKY_HOST_PASSWORD
+        generateValue: true

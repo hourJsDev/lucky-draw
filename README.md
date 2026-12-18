@@ -38,3 +38,14 @@ Choose Fullscreen or press Ctrl+7. The game uses a 19:8 frame and fits it inside
 Phone control runs on the local network and needs no internet after installation. Keep the QR code private while pairing. If the phone cannot reach the display, try a network that lets devices reach each other. If the display has multiple network adapters, start the server with `LUCKY_LAN_IP=192.168.1.25 npm start`, replacing the example address with the display computer’s Wi-Fi address.
 
 The phone’s **Fullscreen** button highlights the display’s Fullscreen control. Chrome requires a local click or Ctrl+7 to enter fullscreen. After setup, the local buttons and shortcuts work alongside the paired phone.
+
+## Host the game and phone remote online
+
+The online remote needs a running Node.js web service. The repository includes a [Render Blueprint](render.yaml) for this option. Your existing static Vercel build can still serve the game by itself.
+
+1. In Render, create a Blueprint from the GitHub repository. The Blueprint builds the game, starts the relay, and generates `LUCKY_HOST_PASSWORD`. Use one service instance so the phone and display share the same relay.
+2. Open the service’s HTTPS address on the display computer. Sign in with username **host** and the generated password shown under the service’s Environment settings.
+3. Click **Phone remote**, scan the QR code, and close the pairing dialog on the display. The phone can use mobile data or a different Wi-Fi network. Keep the QR link private while a session is active.
+4. Click **Disconnect phones** when the event ends. Restarting the relay also ends active pairings. Winner history stays in the display browser.
+
+The service uses Render’s `PORT` and `RENDER_EXTERNAL_URL`. On another Node.js host, use `npm ci --include=dev && npm run build`, followed by `npm start`. Set `LUCKY_PUBLIC_ORIGIN` to the public HTTPS origin and set `LUCKY_HOST_PASSWORD` to a randomly generated secret of at least 24 characters. Terminate HTTPS at the hosting provider or reverse proxy. Keep that password out of GitHub and share only the QR code with the person operating the phone.
