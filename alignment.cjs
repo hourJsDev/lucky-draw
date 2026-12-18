@@ -1,0 +1,57 @@
+const {chromium}=require('@playwright/test'), assert=require('node:assert/strict')
+;(async()=>{
+const browser=await chromium.launch({channel:'chrome'})
+try{
+for(const [key,index,number] of [[1,0,1],[2,85,16],[3,35,8],[4,52,6]]){
+ const p=await browser.newPage({offline:true,viewport:{width:1280,height:720}})
+ await p.goto('file://'+process.cwd()+'/Lucky Seat.html')
+ await p.evaluate(index=>{
+ const native=crypto.getRandomValues.bind(crypto)
+ crypto.getRandomValues=buf=>{crypto.getRandomValues=native;buf[0]=index;return buf}
+ const ctx=document.querySelector('#fx').getContext('2d')
+ const original=ctx.fillText.bind(ctx),line=ctx.lineTo.bind(ctx),move=ctx.moveTo.bind(ctx)
+ let points=[]
+ ctx.moveTo=(x,y)=>{points=[[x,y]];move(x,y)}
+ ctx.lineTo=(x,y)=>{
+ points.push([x,y])
+ if(points.length===4&&points[0][1]===-250&&points[1][1]===-250){
+ const tip=ctx.getTransform().transformPoint({x:(points[2][0]+points[3][0])/2,y})
+ window.beams.push({x:tip.x,y:tip.y,origin:(points[0][0]+points[1][0])/2})
+ }
+ line(x,y)
+ }
+ ctx.fillText=(v,x,y,...args)=>{
+ if(ctx.fillStyle==='#532a06'){
+ const pos=ctx.getTransform().transformPoint({x,y})
+ window.hit={v,origins:window.beams.map(b=>b.origin),delta:window.beams.map(b=>Math.hypot(b.x-pos.x,b.y-pos.y)),x:pos.x/ctx.canvas.width,y:pos.y/ctx.canvas.height}
+ }
+ original(v,x,y,...args)
+ }
+ let now=0,queue=[]
+ performance.now=()=>now
+ window.requestAnimationFrame=f=>queue.push(f)
+ window.step=t=>{now=t;window.beams=[];window.hit=null;queue.splice(0).forEach(f=>f(now));return window.hit}
+ },index)
+ await p.keyboard.press('Control+'+key)
+ let count=0,locked
+ for(const ms of [5000,15500,15600,16500,17599,17600,17900,18200,18500,18800,19100,19400,19700,20000]){
+ const hit=await p.evaluate(t=>step(t),ms)
+ if(ms===16500||ms===17599){
+ assert.equal(hit,null,'No redraw during the hold')
+ continue
+ }
+ assert(hit)
+ if(ms===15600)locked=hit
+ if(ms>=17600)assert.deepEqual(hit.origins,locked.origins)
+ if(ms===17600)assert.deepEqual(hit,locked)
+ assert.equal(hit.delta.length,2)
+ assert(hit.delta.every(x=>x<.01))
+ if(ms>=15600)assert.equal(hit.v,number)
+ assert(hit.x>0&&hit.x<1&&hit.y>0&&hit.y<1)
+ count++
+ }
+ console.log('Ctrl+'+key,count,'frames aligned',await p.locator('#status').textContent())
+ await p.close()
+}
+}finally{await browser.close()}
+})()

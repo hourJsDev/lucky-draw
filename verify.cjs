@@ -1,0 +1,44 @@
+const {chromium}=require('@playwright/test'),assert=require('node:assert');
+(async()=>{
+const b=await chromium.launch({channel:'chrome'})
+try{
+const p=await b.newPage({offline:true,viewport:{width:1280,height:720}})
+p.on('pageerror',e=>console.log('ERROR',e.message))
+await p.addInitScript(()=>{
+ const orig=AudioNode.prototype.connect
+ AudioNode.prototype.connect=function(dst,...args){
+ if(dst instanceof AudioDestinationNode){
+ window.meter=this.context.createAnalyser()
+ orig.call(this,meter)
+ }
+ return orig.call(this,dst,...args)
+ }
+})
+await p.goto('file://'+process.cwd()+'/Lucky Seat.html')
+await p.evaluate(()=>{
+ const original=CanvasRenderingContext2D.prototype.fillText
+ window.timers=[]
+ CanvasRenderingContext2D.prototype.fillText=function(label,...args){
+ if(/\d+s\b/.test(label))window.timers.push(label)
+ return original.call(this,label,...args)
+ }
+ document.addEventListener('keydown',()=>window.started=performance.now(),{once:true})
+ new MutationObserver(()=>{if(!document.querySelector('#next').hidden)window.elapsed=performance.now()-window.started}).observe(document.querySelector('#next'),{attributes:true})
+})
+const start=Date.now()
+await p.keyboard.press('Control+4')
+for(let i of [4,9,14,17,19]){
+ await p.waitForTimeout(Math.max(1,start+i*1000-Date.now()))
+ await p.screenshot({path:'/private/tmp/seatspin'+i+'.png'})
+ const level=await p.evaluate(()=>{const a=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(a);return Math.max(...a)})
+ console.log(i,level)
+ if(i===4||i===9)await p.click('#sound')
+}
+await p.locator('#next').waitFor({timeout:5000})
+const elapsed=await p.evaluate(()=>window.elapsed)
+assert.deepEqual(await p.evaluate(()=>window.timers),[])
+assert(elapsed>=19990&&elapsed<21000)
+console.log(elapsed,"ms, no timer text", await p.locator('#status').textContent())
+await p.click('#next');assert.match(await p.locator('#status').textContent(),/156/)
+}finally{await b.close()}
+})()
