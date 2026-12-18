@@ -43,9 +43,11 @@ The phone’s **Fullscreen** button highlights the display’s Fullscreen contro
 
 The online remote needs a running Node.js web service. The repository includes a [Render Blueprint](render.yaml) for this option. Your existing static Vercel build can still serve the game by itself.
 
-1. In Render, create a Blueprint from the GitHub repository. The Blueprint builds the game, starts the relay, and generates `LUCKY_HOST_PASSWORD`. Use one service instance so the phone and display share the same relay.
+1. [Deploy the relay on Render](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2FhourJsDev%2Flucky-draw) or create a Blueprint from the GitHub repository in the Render dashboard. The Blueprint builds the game, starts the relay, and generates `LUCKY_HOST_PASSWORD`. Use one service instance so the phone and display share the same relay.
 2. Open the service’s HTTPS address on the display computer. Sign in with username **host** and the generated password shown under the service’s Environment settings.
 3. Click **Phone remote**, scan the QR code, and close the pairing dialog on the display. The phone can use mobile data or a different Wi-Fi network. Keep the QR link private while a session is active.
 4. Click **Disconnect phones** when the event ends. Restarting the relay also ends active pairings. Winner history stays in the display browser.
 
 The service uses Render’s `PORT` and `RENDER_EXTERNAL_URL`. On another Node.js host, use `npm ci --include=dev && npm run build`, followed by `npm start`. Set `LUCKY_PUBLIC_ORIGIN` to the public HTTPS origin and set `LUCKY_HOST_PASSWORD` to a randomly generated secret of at least 24 characters. Terminate HTTPS at the hosting provider or reverse proxy. Keep that password out of GitHub and share only the QR code with the person operating the phone.
+
+If you also keep the static Vercel display, set its build environment variable `LUCKY_REMOTE_DISPLAY_URL` to the relay’s HTTPS origin and redeploy. Its Phone remote dialog will link to the hosted display. The QR code is generated on that display, using the relay.

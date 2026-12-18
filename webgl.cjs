@@ -11,6 +11,10 @@ const {resolve}=require('node:path')
  try{
  await page.clock.install()
  await page.goto(pathToFileURL(resolve('Lucky Seat.html')).href)
+ await page.locator('#phone-control').click()
+ assert.equal(await page.locator('#phone-setup').getAttribute('href'),'http://127.0.0.1:4173/')
+ assert(await page.locator('#phone-qr').isHidden())
+ await page.locator('#phone-close').click()
  const canvas=page.locator('#auditorium')
  assert(await canvas.evaluate(node=>!!node.getContext('webgl2')))
  const verifyFrame=async()=>{

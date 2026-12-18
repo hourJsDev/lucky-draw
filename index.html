@@ -68,7 +68,7 @@
         overflow: auto;
       }
       #phone-qr { display: block; width: min(100%, 260px); margin: 12px auto; }
-      #phone-pairing a { color: #ffda91; }
+      #phone-pairing a { display: block; color: #ffda91; margin-top: 9px; }
       #phone-pairing button {
         margin-top: 12px; padding: 9px 13px; border-radius: 8px;
         background: #19363b; color: inherit; border: 1px solid #abc9b66b;
@@ -313,6 +313,9 @@
     <dialog id="phone-pairing" aria-labelledby="phone-title">
       <h2 id="phone-title">Pair your phone</h2>
       <p id="phone-status" role="status"></p>
+      <a id="phone-setup" hidden></a>
+      <a id="phone-deploy" href="https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2FhourJsDev%2Flucky-draw" target="_blank" rel="noreferrer" hidden>Deploy the relay on Render</a>
+      <a id="phone-help" href="https://github.com/hourJsDev/lucky-draw#host-the-game-and-phone-remote-online" target="_blank" rel="noreferrer" hidden>Phone remote setup guide</a>
       <img id="phone-qr" alt="QR code for the phone remote" hidden>
       <a id="phone-link" target="_blank" rel="noreferrer" hidden>Open phone remote</a>
       <div>

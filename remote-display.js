@@ -5,6 +5,7 @@ export function setupPhoneRemote({snapshot, act, unlockSound}){
   const link=document.querySelector('#phone-link')
   const status=document.querySelector('#phone-status')
   const disconnect=document.querySelector('#phone-disconnect')
+  const setupLink=document.querySelector('#phone-setup')
   const auth=window.luckyRemoteHost
   const online=auth?.online===true
   let events, paired=false, generation=0
@@ -40,7 +41,22 @@ export function setupPhoneRemote({snapshot, act, unlockSound}){
     if(panel.open){panel.close();return}
     panel.showModal()
     if(!auth){
-      status.textContent='Start the local remote server with npm start, then open the display address printed in Terminal.'
+      const local=location.protocol==='file:'||['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+      const hostedDisplay=document.querySelector('meta[name="lucky-remote-display"]')?.content
+      if(local){
+        status.textContent='Open the game through the local pairing server. If the server is stopped, run npm start first.'
+        setupLink.href='http://127.0.0.1:4173/'
+        setupLink.textContent='Open local display'
+      }else if(hostedDisplay){
+        status.textContent='Open the hosted display on this computer to generate a pairing QR code.'
+        setupLink.href=hostedDisplay
+        setupLink.textContent='Open hosted display'
+      }else{
+        status.textContent='This page can run the game, but phone pairing needs a hosted relay. Deploy the relay and open its display address to generate the QR code.'
+      }
+      setupLink.hidden=!local&&!hostedDisplay
+      document.querySelector('#phone-deploy').hidden=local||!!hostedDisplay
+      document.querySelector('#phone-help').hidden=false
       return
     }
     unlockSound()
