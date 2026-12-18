@@ -20,14 +20,56 @@
         place-items: center;
         height: 100dvh;
         background: #05080c;
+        --control-height: 66px;
       }
       :root:fullscreen {
         background: #05080c;
       }
+      .game-shell {
+        width: min(100vw, calc((100dvh - var(--control-height)) * 19 / 8));
+      }
+      .control-deck {
+        position: relative;
+        z-index: 2;
+      }
+      .controls {
+        height: var(--control-height);
+        display: grid;
+        grid-template-columns: repeat(9, minmax(0, 1fr));
+        gap: 6px;
+        padding: 10px;
+        background: #0e1920;
+        border-top: 1px solid #b4e7ce33;
+      }
+      .controls button {
+        font: 600 13px/1.15 system-ui, sans-serif;
+        color: #ecf4ef;
+        background: #172a31;
+        border: 1px solid #a3d0be38;
+        border-radius: 8px;
+        cursor: pointer;
+        min-width: 0;
+        padding: 3px;
+      }
+      .controls button:hover:enabled { background: #25424a; }
+      .controls button:disabled { opacity: .42; cursor: default; }
+      .controls button:focus-visible,
+      dialog ol:focus-visible { outline: 2px solid #f9cd75; outline-offset: 2px; }
+      .controls #draw-all { border-color: #d3ad60; color: #ffe3a2; }
+      .controls #lobby-control:enabled { background: #e6c27b; color: #251c0e; }
+      .controls kbd { display: block; margin-top: 3px; font: 10px/1.1 system-ui; opacity: .7; }
+      @media (max-width: 880px), (max-height: 426px) {
+        body { --control-height: 100px; }
+        .controls { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px; }
+        .controls button { font-size: 12px; }
+      }
+      @media (max-width: 530px) {
+        body { --control-height: 130px; }
+        .controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      }
       main {
         position: relative;
-        width: min(100vw, 237.5dvh);
-        height: min(100dvh, calc(100vw * 8 / 19));
+        width: 100%;
         aspect-ratio: 19 / 8;
         container-type: size;
         isolation: isolate;
@@ -101,6 +143,9 @@
         box-shadow: 0 0 12px #46efc0;
       }
       dialog {
+        position: absolute;
+        inset: auto 10px calc(100% + 8px) auto;
+        margin: 0;
         background: linear-gradient(145deg, #1c2441, #0d1023);
         color: white;
         border: 1px solid #ffffff35;
@@ -119,7 +164,7 @@
       ol {
         padding: 0;
         list-style: none;
-        max-height: 48cqh;
+        max-height: min(42dvh, 250px);
         overflow: auto;
       }
       li {
@@ -219,6 +264,7 @@
     </style>
   </head>
   <body>
+    <div class="game-shell">
     <main>
       <canvas id="backdrop" aria-hidden="true"></canvas><canvas id="scene"></canvas><canvas id="auditorium" aria-hidden="true"></canvas><canvas id="snow"></canvas>
       <div class="title">
@@ -227,12 +273,26 @@
         <div class="stat" role="status"><i></i><span id="status"></span></div>
       </div>
       <canvas id="fx"></canvas>
-      <dialog aria-labelledby="history-title">
+    </main>
+    <div class="control-deck">
+      <div class="controls" role="group" aria-label="Game controls">
+        <button type="button" data-draw="0" aria-keyshortcuts="Control+1">Left<kbd aria-hidden="true">Ctrl+1</kbd></button>
+        <button type="button" data-draw="1" aria-keyshortcuts="Control+2">Center<kbd aria-hidden="true">Ctrl+2</kbd></button>
+        <button type="button" data-draw="2" aria-keyshortcuts="Control+3">Right<kbd aria-hidden="true">Ctrl+3</kbd></button>
+        <button type="button" data-draw="3" id="draw-all" aria-keyshortcuts="Control+4">All seats<kbd aria-hidden="true">Ctrl+4</kbd></button>
+        <button type="button" id="lobby-control" aria-keyshortcuts="Control+5" disabled>Continue<kbd aria-hidden="true">Ctrl+5</kbd></button>
+        <button type="button" id="sound-control" aria-keyshortcuts="Control+6" aria-pressed="true"><span>Sound on</span><kbd aria-hidden="true">Ctrl+6</kbd></button>
+        <button type="button" id="fullscreen-control" aria-keyshortcuts="Control+7" aria-pressed="false"><span>Fullscreen</span><kbd aria-hidden="true">Ctrl+7</kbd></button>
+        <button type="button" id="history-control" aria-keyshortcuts="Control+8" aria-controls="history-dialog" aria-expanded="false"><span>History</span><kbd aria-hidden="true">Ctrl+8</kbd></button>
+        <button type="button" id="reset-control" aria-keyshortcuts="Control+9" disabled><span>Reset</span><kbd aria-hidden="true">Ctrl+9</kbd></button>
+      </div>
+      <dialog id="history-dialog" aria-labelledby="history-title">
         <h2 id="history-title">Winner history</h2>
         <ol tabindex="0" aria-label="Previous winners"></ol>
         <p id="history-message" role="status" hidden></p>
       </dialog>
-    </main>
+    </div>
+    </div>
     <script src="game.js"></script>
   </body>
 </html>

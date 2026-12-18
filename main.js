@@ -282,7 +282,30 @@ new ResizeObserver(()=>{
 }).observe(gameArea)
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const pool=i=>seats.filter(a=>(i===3||a.s===i)&&!history.includes(a.id))
+const drawControls=[...document.querySelectorAll('[data-draw]')]
+const lobbyControl=$('#lobby-control')
+const soundControl=$('#sound-control')
+const fullscreenControl=$('#fullscreen-control')
+const historyControl=$('#history-control')
+const resetControl=$('#reset-control')
+function updateControls(){
+ const idle=mode==='idle'
+ drawControls.forEach((button,i)=>{button.disabled=!idle||dialog.open||!pool(i).length})
+ lobbyControl.disabled=mode!=='win'
+ historyControl.disabled=!idle
+ historyControl.setAttribute('aria-expanded',String(dialog.open))
+ historyControl.querySelector('span').textContent=dialog.open?'Close history':'History'
+ resetControl.disabled=!idle||!history.length
+ resetControl.querySelector('span').textContent=resetPending?'Confirm reset':'Reset'
+ soundControl.setAttribute('aria-pressed',String(sound))
+ soundControl.querySelector('span').textContent=sound?'Sound on':'Sound off'
+ const fullscreen=!!document.fullscreenElement
+ fullscreenControl.disabled=!document.fullscreenEnabled
+ fullscreenControl.setAttribute('aria-pressed',String(fullscreen))
+ fullscreenControl.querySelector('span').textContent=fullscreen?'Exit fullscreen':'Fullscreen'
+}
 function refresh(){
+ updateControls()
  $('#status').textContent=mode==='spin'?'Drawing from '+(active===3?'all sections':names[active].toLowerCase()+' section')+'…':mode==='win'?'Winner selected':(seats.length-history.length)+' seats remaining'
 }
 function pick(n){
@@ -584,7 +607,7 @@ function reveal(now,a,origin){
  if(raw<1){frame=requestAnimationFrame(v=>reveal(v,a,origin));return}
  history.push(a.id);store()
  $('main').classList.remove('drawing');$('main').classList.add('reveal')
- mode='win';$('#status').textContent='Winner · '+a.label
+ mode='win';$('#status').textContent='Winner · '+a.label;updateControls()
  fanfare()
  const start=now
  let last=-Infinity
@@ -656,12 +679,14 @@ function returnToLobby(){
  redrawWinner=null
  if(reduced.matches){finishReturn();return}
  mode='returning'
+ updateControls()
  $('main').classList.add('returning')
  beginWinnerExit()
 }
 function toggleSound(){
  sound=!sound
  enable(sound)
+ updateControls()
 }
 async function toggleFullscreen(){
  if(!document.fullscreenEnabled)return
@@ -677,7 +702,8 @@ const historyMessage=$('#history-message')
 function showResetPrompt(show){
  resetPending=show
  historyMessage.hidden=!show
- historyMessage.textContent=show?'Clear all winners? Press Enter to confirm or Esc to cancel.':''
+ historyMessage.textContent=show?'Clear all winners? Choose Confirm reset or press Enter. Press Esc to cancel.':''
+ updateControls()
 }
 function toggleHistory(){
  if(dialog.open){
@@ -686,25 +712,45 @@ function toggleHistory(){
  }
  if(mode!=='idle')return
  $('ol').innerHTML=history.length?history.map((id,i)=>'<li><b>#'+(i+1)+'</b>'+seats[id].label+'</li>').reverse().join(''):'<li>No winners yet.</li>'
- dialog.showModal()
+ dialog.show()
+ updateControls()
  $('ol').focus()
 }
-dialog.addEventListener('close',()=>showResetPrompt(false))
-window.addEventListener('keydown',event=>{
- if(dialog.open&&resetPending&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
- if(event.key==='Escape'){
- event.preventDefault()
- showResetPrompt(false)
- return
- }
- if(event.key==='Enter'&&!event.repeat){
- event.preventDefault()
+function requestReset(){
+ if(mode!=='idle'||!history.length)return
+ if(!dialog.open)toggleHistory()
+ showResetPrompt(true)
+}
+function clearHistory(){
  history=[]
  store()
  showResetPrompt(false)
  dialog.close()
  refresh()
  paint()
+}
+dialog.addEventListener('close',()=>{
+ showResetPrompt(false)
+ historyControl.focus()
+})
+document.addEventListener('fullscreenchange',updateControls)
+drawControls.forEach((button,i)=>button.addEventListener('click',()=>draw(i)))
+lobbyControl.addEventListener('click',returnToLobby)
+soundControl.addEventListener('click',toggleSound)
+fullscreenControl.addEventListener('click',toggleFullscreen)
+historyControl.addEventListener('click',toggleHistory)
+resetControl.addEventListener('click',()=>resetPending?clearHistory():requestReset())
+window.addEventListener('keydown',event=>{
+ if(dialog.open&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
+ if(event.key==='Escape'){
+ event.preventDefault()
+ if(resetPending)showResetPrompt(false)
+ else dialog.close()
+ return
+ }
+ if(resetPending&&event.key==='Enter'&&!event.repeat){
+ event.preventDefault()
+ clearHistory()
  return
  }
  }
@@ -715,9 +761,7 @@ window.addEventListener('keydown',event=>{
  case '6': toggleSound();return
  case '7': toggleFullscreen();return
  case '8': toggleHistory();return
- case '9':
-   if(dialog.open&&history.length)showResetPrompt(true)
-   return
+ case '9': requestReset();return
  default:
    if(dialog.open)return
    if(event.key==='5')returnToLobby()
