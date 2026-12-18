@@ -43,6 +43,7 @@ export function setupPhoneRemote({snapshot, act, unlockSound}){
     if(!auth){
       const local=location.protocol==='file:'||['localhost','127.0.0.1','[::1]'].includes(location.hostname)
       const hostedDisplay=document.querySelector('meta[name="lucky-remote-display"]')?.content
+        || 'https://nlf-ccv-lucky-draw-remote.onrender.com/'
       if(local){
         status.textContent='Open the game through the local pairing server. If the server is stopped, run npm start first.'
         setupLink.href='http://127.0.0.1:4173/'

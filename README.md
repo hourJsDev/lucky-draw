@@ -50,4 +50,4 @@ The online remote needs a running Node.js web service. The repository includes a
 
 The service uses Render’s `PORT` and `RENDER_EXTERNAL_URL`. On another Node.js host, use `npm ci --include=dev && npm run build`, followed by `npm start`. Set `LUCKY_PUBLIC_ORIGIN` to the public HTTPS origin and set `LUCKY_HOST_PASSWORD` to a randomly generated secret of at least 24 characters. Terminate HTTPS at the hosting provider or reverse proxy. Keep that password out of GitHub and share only the QR code with the person operating the phone.
 
-If you also keep the static Vercel display, set its build environment variable `LUCKY_REMOTE_DISPLAY_URL` to the relay’s HTTPS origin and redeploy. Its Phone remote dialog will link to the hosted display. The QR code is generated on that display, using the relay.
+The static game’s Phone remote dialog links to the [Lucky Draw relay](https://nlf-ccv-lucky-draw-remote.onrender.com/). For a different relay deployment, set the static build’s `LUCKY_REMOTE_DISPLAY_URL` to that service’s HTTPS origin and redeploy. The QR code is generated on that display, using the relay.
