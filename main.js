@@ -6,17 +6,13 @@ import {decorate,snow} from './holiday.js'
 import {Vector3,PerspectiveCamera} from 'three'
 const $=s=>document.querySelector(s), scene=$('#scene'),backdrop=$('#backdrop'),fx=$('#fx'),ctx=scene.getContext('2d'),overlay=fx.getContext('2d'),dialog=$('dialog')
 const names=['Left','Center','Right','All seats'],colors=['#51edb6','#ff7680','#8acfff','#ffda87']
-const seats=[],rows=[[7,7,7,7,7],[12,13,14,15,16,16],[7,7,7,7,8]]
-rows.forEach((group,s)=>group.forEach((n,r)=>{for(let j=0;j<n;j++) seats.push({s,r,j,n,id:seats.length,label:names[s]+' · Row '+'ABCDEF'[r]+' · Seat '+(j+1)})}))
-const buttons=names.map((name,i)=>{
- const b=document.createElement('button')
- b.style.setProperty('--c',colors[i]);b.className=i===3?'gold':''
- b.innerHTML='<svg viewBox="0 0 24 24">'+(i===3?'<path d="M10 3q0 9 8 9-8 0-8 9 0-9-8-9 8 0 8-9ZM19 2v6m-3-3h6m-2 11v4m-2-2h4"/>':'<path d="M5 12V6q0-3 3-3h8q3 0 3 3v6M6 15h12v-3a2 2 0 0 1 4 0v5q0 2-2 2H4q-2 0-2-2v-5a2 2 0 0 1 4 0ZM6 19v2m12-2v2"/>')+'</svg>'+name+'<kbd>Ctrl + '+(i+1)+'</kbd>'
- b.onclick=()=>draw(i);$('nav').append(b);return b
-})
+// From the stage, front to back. Excludes the spare chairs stacked against the rear wall.
+const seats=[],rows=[[6,6,6,6,6,7,7],[7,7,7,7,7,7,7],[6,6,6,6,6,6,6]]
+const historyKey='starseat.photo-layout.v1'
+rows.forEach((group,s)=>group.forEach((n,r)=>{for(let j=0;j<n;j++) seats.push({s,r,j,n,id:seats.length,label:names[s]+' · Row '+(r+1)+' · Seat '+(j+1)})}))
 let W,H,dpr,c,mode='idle',active=null,history=[],sound=true,frame,stamp
-try{history=JSON.parse(localStorage.getItem('starseat.v1')||'[]').filter(i=>seats[i])}catch{}
-const store=()=>{try{localStorage.setItem('starseat.v1',JSON.stringify(history))}catch{}}
+try{history=JSON.parse(localStorage.getItem(historyKey)||'[]').filter(i=>seats[i])}catch{}
+const store=()=>{try{localStorage.setItem(historyKey,JSON.stringify(history))}catch{}}
 function grad(x,y,u,v,...cols){let g=c.createLinearGradient(x,y,u,v);cols.forEach((col,i)=>g.addColorStop(i/(cols.length-1),col));return g}
 function path(points,fill,stroke,width=1){c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));if(fill){c.closePath();c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}}
 function glow(x,y,r,col,ratio=1){c.save();c.translate(x,y);c.scale(1,ratio);let g=c.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,col);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(-r,-r,2*r,2*r);c.restore()}
@@ -32,7 +28,14 @@ function idleLighting(context,t){
  return true
  }
  c=context
+ const moving=renderIn3D()&&!reduced.matches
+ if(moving){
+ lobbyStartedAt??=t
+ positionLobbyCamera(t-lobbyStartedAt)
+ }
  auditorium?.render(camera,history,null,-1,0,0,t,false,false,reduced.matches)
+ lobbyEye.copy(camera.position)
+ camera.getWorldDirection(lobbyAim).multiplyScalar(D).add(camera.position)
  c.save();c.scale(W/1440,H/820)
  c.globalCompositeOperation='lighter'
  // Broad sweeps keep the stage moving without singling out a seat.
@@ -69,8 +72,8 @@ function idleLighting(context,t){
  c.restore()
  c.save();layout()
  c.globalCompositeOperation='lighter'
- for(const {points,section,row} of aisleLights){
- const hover=buttons[section].matches(':hover,:focus-visible')||buttons[3].matches(':hover,:focus-visible')
+ for(const {chairs,anchor,section,row} of aisleLights){
+ const points=chairs.map(seat=>seat.aisle(0,0,28))
  const col=colors[section]
  const phase=(t*.21+row*.08+section*.18)%1
  const u=.5-.5*Math.cos(phase*2*Math.PI)
@@ -80,12 +83,19 @@ function idleLighting(context,t){
  }
  const a=position(Math.max(0,u-.18)),b=position(u),d=position(Math.min(1,u+.18))
  const trail=grad(...a,...d,col+'00',col,col+'00')
- c.globalAlpha=hover?.95:.58
- path([a,b,d],null,trail,hover?3.2:1.8)
- glow(...b,hover?29:16,col+'99',.5)
- if(hover)path(points,null,col+'66',2)
+ c.globalAlpha=.58
+ path([a,b,d],null,trail,1.8)
+ glow(...b,16,col+'99',.5)
+ if(renderIn3D()){
+ const [x,y]=anchor.aisle(section===2?-26:26,21,0)
+ c.save()
+ c.globalAlpha=1;c.globalCompositeOperation='source-over'
+ text(row+1,x,y,14,'#f3f3f0')
+ c.restore()
+ }
  }
  c.restore()
+ resetCamera()
  return true
 }
 const aisleLights=[]
@@ -119,33 +129,29 @@ function stageFloor(){
  c.restore()
 }
 const palette=[
- ['#8bfff2','#11b884','#067755','#04383f','#03232b'],
- ['#ffcebd','#f24855','#b01a34','#740e25','#370413'],
- ['#dcfaff','#67b9ea','#286698','#143c63','#0a1d39'],
+ ...Array.from({length:3},()=>['#79a3bd','#3c6788','#224964','#16304a','#0d2133']),
  ['#fffbd2','#ffde71','#e99b25','#a1500a','#602804'],
  ['#76788a','#44485c','#282d40','#171a2a','#0b0e18']]
 const camera=new PerspectiveCamera(32,1440/820,1,5000)
 const D=410/Math.tan(16*Math.PI/180)
-camera.position.set(0,D*.6,D*.8);camera.lookAt(0,0,0);camera.updateMatrixWorld()
+const homeTarget=new Vector3(0,-92,0)
+camera.position.set(0,homeTarget.y+D*.67,-D*Math.sqrt(1-.67**2))
+camera.lookAt(homeTarget);camera.updateMatrixWorld()
 const up=new Vector3(0,1,0)
 function project(v){v.project(camera);return [720+720*v.x,410-410*v.y]}
 function place(a){
- const {s,r,j,n}=a,side=s-1,t=j-(n-1)/2
- let z=(r-2.6)*69,y=-r*19+7
- let x=t*39
- if(side){x=side*(458+r*8)+t*39;z+=50-side*t*17;y-=15}
- else z-=t*t*.42
+ const {s,r,j,n}=a
+ const pitch=34
+ // The two side sections line up along the aisles. Extra chairs go toward the wall.
+ const column=(s===0?n-3.5:s===1?3:2.5)-j
+ const x=(1-s)*286+column*pitch
+ const y=-125,z=(r-3)*65
  a.pos=new Vector3(x,y,z)
- // The back faces local +Z. Rotate the seat independently of the aisle.
- a.yaw=Math.atan2(x-side*175,z+885)
- const projectAt=angle=>{
- const cs=Math.cos(angle),sn=Math.sin(angle)
- return (u,v,w)=>project(new Vector3(x+cs*u+sn*w,y+v,z-sn*u+cs*w))
- }
- a.point=projectAt(a.yaw)
- a.aisle=projectAt(-side*.4+t*.012)
+ a.yaw=0
+ a.point=(u,v,w)=>project(new Vector3(x+u,y+v,z+w))
+ a.aisle=a.point
  a.center=a.point(0,26,0)
- a.startPoint=a.point(0,25,12)
+ a.startPoint=a.point(0,25,5)
 }
 seats.forEach(place)
 const order=[...seats].sort((a,b)=>a.center[1]-b.center[1])
@@ -177,15 +183,7 @@ function chair(a,p,scale=1,center=a.center,k=1){
  path([f(-15,15,-20),f(15,15,-20),f(15,9,-20),f(-15,9,-20)],grad(cx,cy,cx,cy+6*k,mid,base,dark),dark,k*.4)
  path([f(-15,15,-20),f(15,15,-20),f(15,15,6),f(-15,15,6)],grad(cx,cy,cx,cy-12*k,mid,base,dark),light,.4*k)
  path([f(-14,14,-20),f(14,14,-20)],null,light,.35*k)
- for(const side of [-1,1]){
- const u=side*16
- const [ax,ay]=f(u,19,-21),[bx,by]=f(u,19,8)
- c.lineCap='round'
- path([f(u,10,-17),f(u,19,-17)],null,'#512713',2*k)
- path([[ax,ay+2*k],[bx,by+2*k]],null,'#171013',4.8*k)
- path([[ax,ay],[bx,by]],null,grad(ax,ay,bx,by,'#985c38','#502919','#251616'),4.1*k)
- path([[ax,ay-k],[bx,by-k]],null,'#ffc780aa',.65*k)
- }
+
  }
  if(!front)seatBase()
  const left=f(-15,23,5),right=f(15,23,5)
@@ -222,13 +220,17 @@ function layout(){
 
  c.translate(W/2,H*.54);c.scale(sx,sy);c.translate(-720,-455)
 }
+function sectionBounds(group){
+ return {left:Math.min(...group.map(a=>a.pos.x))-19,right:Math.max(...group.map(a=>a.pos.x))+19,
+   front:group[0].pos.z-25,back:group.at(-1).pos.z+25}
+}
 function paint(){
  aisleLights.length=0
  c=ctx;c.clearRect(0,0,W,H);if(!renderIn3D())stageFloor();c.save();layout()
  for(let i=0;i<3;i++){
  const col=colors[i],group=seats.filter(a=>a.s===i)
- let corners=[group[0],group[rows[i][0]-1],group.at(-1),group.at(-rows[i].at(-1))]
- let points=corners.map((a,j)=>a.aisle(j===0||j===3?-26:26,0,j<2?-22:35))
+ const {front,back,left,right}=sectionBounds(group)
+ let points=[[left,front],[right,front],[right,back],[left,back]].map(([x,z])=>project(new Vector3(x,-124,z)))
  let x=[217,720,1223][i]
  glow(x,485,i===1?490:300,col+'28',.83)
  path(points.map(([a,b])=>[a,b+9]),'#090c1d',col+'55',2)
@@ -236,10 +238,10 @@ function paint(){
  for(let r=0;r<rows[i].length;r++){
  let row=group.filter(a=>a.r===r)
  let edge=row.map(a=>a.aisle(0,0,28))
- aisleLights.push({points:edge,section:i,row:r})
+ aisleLights.push({chairs:row,anchor:i===2?row.at(-1):row[0],section:i,row:r})
  path(edge,null,col+'55',1.6)
- let [ax,ay]=(i===2?row.at(-1):row[0]).aisle(i===2?26:-26,21,0)
- text('ABCDEF'[r],ax,ay,12,'#e3eaffbb')
+ let [ax,ay]=(i===2?row.at(-1):row[0]).aisle(i===2?-26:26,21,0)
+ if(!renderIn3D())text(r+1,ax,ay,12,'#e3eaffbb')
  }
  }
  if(!renderIn3D())for(let a of order)chair(a,history.includes(a.id)?4:a.s)
@@ -265,8 +267,10 @@ const auditorium=createAuditorium($('#auditorium'),seats,()=>{
 })
 const renderIn3D=()=>auditorium?.available
 backdrop.hidden=!!renderIn3D()
+const gameArea=$('main')
 function size(){
- W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio*1.5,2.5)
+ const bounds=gameArea.getBoundingClientRect()
+ W=bounds.width;H=bounds.height;dpr=Math.min(devicePixelRatio*1.5,2.5)
  for(const el of [backdrop,scene,fx]){
  // Bound the moving canvas fill cost on Retina displays and 4K projectors.
  const ratio=el===fx?Math.min(devicePixelRatio,Math.sqrt(2600000/(W*H))):dpr
@@ -278,13 +282,16 @@ function size(){
  c=backdrop.getContext('2d');c.clearRect(0,0,W,H);stage()
  paint()
 }
-window.onresize=()=>{size();if(mode==='win')redrawWinner?.()}
+new ResizeObserver(()=>{
+ const {width,height}=gameArea.getBoundingClientRect()
+ if(width===W&&height===H)return
+ size()
+ if(mode==='win')redrawWinner?.()
+}).observe(gameArea)
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const pool=i=>seats.filter(a=>(i===3||a.s===i)&&!history.includes(a.id))
 function refresh(){
- buttons.forEach((b,i)=>b.disabled=mode!=='idle'||!pool(i).length)
- $('#historyBtn').disabled=mode!=='idle'
- $('#status').textContent=mode==='spin'?'Drawing from '+(active===3?'all sections':names[active].toLowerCase()+' section')+'…':mode==='win'?'Winner selected':(157-history.length)+' seats remaining'
+ $('#status').textContent=mode==='spin'?'Drawing from '+(active===3?'all sections':names[active].toLowerCase()+' section')+'…':mode==='win'?'Winner selected':(seats.length-history.length)+' seats remaining'
 }
 function pick(n){
  const buf=new Uint32Array(1),limit=2**32-2**32%n
@@ -300,6 +307,7 @@ function draw(i){
  score(sound,duration/1000,lockTime/1000)
  const start=performance.now()
  stamp=start+duration-zoomLength
+ $('main').classList.remove('lobby-arrival')
  $('main').classList.add('drawing','suspense')
  let highlighted, nextHighlight=0
  const center=list.reduce((sum,seat)=>sum.add(seat.pos),new Vector3()).divideScalar(list.length)
@@ -332,14 +340,19 @@ function orbit(elapsed,list,focus){
  const ramp=.12
  const travel=progress<ramp?progress**2/(2*ramp):
  progress>1-ramp?1-ramp-(1-progress)**2/(2*ramp):progress-ramp/2
- const yaw=2*Math.PI*travel/(1-ramp)
+ const yaw=Math.PI+2*Math.PI*travel/(1-ramp)
  const edge=Math.min(1,progress/ramp,(1-progress)/ramp)
  const amount=edge*edge*(3-2*edge)
- const target=focus.clone().multiplyScalar(amount)
- const pitch=Math.atan2(.6,.8)+amount*(.09-.145*Math.cos(2*yaw))
+ const target=homeTarget.clone().lerp(focus,amount)
+ const pitch=Math.asin(.67)+amount*(.09-.145*Math.cos(2*yaw))
  // Pull back slightly so more foreground seats stay in frame during the orbit.
  const distance=D-amount*((active===3?145:active===1?285:355)+45*Math.sin(3*yaw))
  camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(target)
+ if(!reduced.matches){
+ const blend=1-Math.min(1,elapsed/1150)
+ camera.position.lerp(lobbyEye,blend*blend)
+ target.lerp(lobbyAim,blend*blend)
+ }
  camera.lookAt(target)
  camera.updateMatrixWorld()
  const visible=list.filter(seat=>{
@@ -358,7 +371,7 @@ function panel(p,number){
  panels.set(key,tile)
  return tile
 }
-function fly(ms,lit,zoom=0){
+function fly(ms,lit,zoom=0,returnProgress=0){
  const t=reduced.matches?0:ms/1000
  const pulse=reduced.matches?0:Math.exp(-9*(t%.4))
  c=overlay;c.clearRect(0,0,W,H)
@@ -384,8 +397,8 @@ function fly(ms,lit,zoom=0){
  for(let s=0;s<3;s++){
  const color=colors[s]
  const group=seats.filter(a=>a.s===s)
- const ends=[group[0],group[rows[s][0]-1],group.at(-1),group.at(-rows[s].at(-1))]
- const boundary=ends.map((a,j)=>a.aisle(j===0||j===3?-26:26,0,j<2?-22:35))
+ const {front,back,left,right}=sectionBounds(group)
+ const boundary=[[left,front],[right,front],[right,back],[left,back]].map(([x,z])=>project(new Vector3(x,-124,z)))
  if(!renderIn3D())path(boundary,'#071c24',color+'77',2)
  for(let r=0;r<rows[s].length;r++){
  const row=group.filter(a=>a.r===r)
@@ -402,7 +415,7 @@ function fly(ms,lit,zoom=0){
  }
  }
  c.globalAlpha=1
- if(renderIn3D())auditorium.render(camera,history,lit,active,dx,dy,t,zoom>.65,mode==='win',reduced.matches)
+ if(renderIn3D())auditorium.render(camera,history,lit,active,dx,dy,t,zoom>.65,(mode==='win'||mode==='returning'),reduced.matches,returnProgress)
  else {
  const ordered=seats.map(a=>({a,depth:-a.pos.clone().applyMatrix4(camera.matrixWorldInverse).z})).sort((a,b)=>b.depth-a.depth)
  for(const {a,depth} of ordered){
@@ -421,7 +434,7 @@ function fly(ms,lit,zoom=0){
  for(const side of [-1,1]){
  const u=side*15
  path([f(u,38,5),f(u,38,12),f(u,9,12),f(u,9,5)],dark)
- path([f(u,19,-20),f(u,19,6)],null,'#955c38',2.3*D/depth)
+ path([f(u-3,13,-17),f(u-3,0,-19)],null,'#24282c',1.8*D/depth)
  }
  panelFace(f,panel(p,a.j+1),front?5:12)
  if(front)cushion()
@@ -429,9 +442,10 @@ function fly(ms,lit,zoom=0){
  c.globalAlpha=1
  c.fillStyle='rgba(3,16,18,'+(.267+.5*zoom)+')';c.fillRect(-4000,-4000,8000,8000)
  }
+ c.globalAlpha=1-returnProgress
  spotlight(lit,zoom,t)
  c.restore()
- camera.position.copy(home);camera.lookAt(0,0,0);camera.updateMatrixWorld()
+ resetCamera()
 }
 // The beam tips, halo and scaling pivot all use the projected seat number.
 function spotlight(seat,zoom,flightTime){
@@ -514,6 +528,24 @@ function spotlight(seat,zoom,flightTime){
  }
 }
 const home=camera.position.clone()
+const lobbyEye=home.clone()
+const lobbyAim=homeTarget.clone()
+const sweepAim=new Vector3()
+let lobbyStartedAt
+function resetCamera(){
+ camera.position.copy(home)
+ camera.lookAt(homeTarget)
+ camera.updateMatrixWorld()
+}
+function positionLobbyCamera(time){
+ const angle=Math.sin(time*.37)*.20
+ const radius=-home.z
+ camera.position.set(radius*Math.sin(angle),home.y+13*Math.sin(time*.74),-radius*Math.cos(angle))
+ sweepAim.copy(homeTarget)
+ sweepAim.x=18*Math.sin(time*.37)
+ camera.lookAt(sweepAim)
+ camera.updateMatrixWorld()
+}
 function moveCamera(a,t,drift){
  // Orbit the winning seat itself. Finish on its local -Z axis, facing the cushion.
  const aim=a.pos.clone().add(new Vector3(0,25,5).applyAxisAngle(up,a.yaw))
@@ -522,18 +554,30 @@ function moveCamera(a,t,drift){
  const arc=a.yaw+Math.PI-startYaw
  const turn=Math.atan2(Math.sin(arc),Math.cos(arc))
  const u=Math.min(1,t/.94)
- const angle=startYaw+turn*u*u*(3-2*u)+.145*Math.sin(drift*.81)*(1-Math.exp(-drift*2))
+ const angle=startYaw+turn*u*u*(3-2*u)+.54*Math.sin(Math.PI*u)+.145*Math.sin(drift*.81)*(1-Math.exp(-drift*2))
  const pitch=Math.asin(initial.y/initial.length())*(1-t)+(renderIn3D()?.76:.39)*t+.19*Math.sin(Math.PI*t)+.016*(1-Math.cos(drift*1.43))
  const distance=initial.length()*Math.pow(247/initial.length(),t)
  const offset=new Vector3(Math.sin(angle)*Math.cos(pitch),Math.sin(pitch),Math.cos(angle)*Math.cos(pitch)).multiplyScalar(distance)
  camera.position.copy(aim).add(offset)
- camera.lookAt(aim.clone().multiplyScalar(1-(1-t)**3))
+ camera.lookAt(homeTarget.clone().lerp(aim,1-(1-t)**3))
  camera.updateMatrixWorld()
 }
-function closeup(a,t,elapsed=zoomLength){
+function closeup(a,t,elapsed=zoomLength,returnProgress=0){
  moveCamera(a,t,Math.max(0,elapsed-zoomLength)/1000)
- fly(lockTime+elapsed,a,t)
+ fly(lockTime+elapsed,a,t,returnProgress)
 }
+function drawWinnerCaption(a,enter){
+ c.save();c.translate(W/2,H*.5);const unit=H/820;c.scale(unit,unit)
+ c.save();c.translate(0,-24*(1-enter));c.globalAlpha=enter
+ glow(0,-295,390,'#001716',.32)
+ for(const sign of [-1,1])path([[sign*200,-295],[sign*346,-295]],null,grad(sign*200,0,sign*346,0,'#ffda86','#ffda8600'),2)
+ text('✦  WINNER  ✦',0,-295,52,grad(0,-325,0,-265,'#fffdea','#ffeeac','#e79d3e'),700,'Georgia')
+ c.restore()
+ c.globalAlpha=enter;c.translate(0,24*(1-enter))
+ c.fillStyle=grad(0,90,0,410,'#00121000','#001210fa','#001210');c.fillRect(-W/unit,90,2*W/unit,320)
+ text(names[a.s].toUpperCase()+' SECTION',0,166,23,colors[a.s])
+ text('Row '+(a.r+1)+'  ·  Seat '+(a.j+1),0,222,57,'#ffe4a3',700,'Georgia')
+ c.restore()}
 function reveal(now,a){
  const raw=Math.min(1,(now-stamp)/zoomLength)
  // Start moving on the very first frame, then ease into the final composition.
@@ -542,7 +586,7 @@ function reveal(now,a){
  if(raw<1){frame=requestAnimationFrame(v=>reveal(v,a));return}
  history.push(a.id);store()
  $('main').classList.remove('drawing');$('main').classList.add('reveal')
- mode='win';$('#status').textContent='Winner · '+a.label;$('#next').setAttribute('aria-label',a.label+' won. Continue');$('#next').hidden=false;$('#next').focus()
+ mode='win';$('#status').textContent='Winner · '+a.label
  fanfare()
  const start=now
  let last=-Infinity
@@ -554,18 +598,7 @@ function reveal(now,a){
  last=v
  closeup(a,1,zoomLength+(reduced.matches?0:v-start))
  if(!reduced.matches&&t<3.7)fountains(c,W,H,t)
- const enter=reduced.matches?1:1-(1-Math.min(1,t/.42))**3
- c.save();c.translate(W/2,H*.5);const unit=H/820;c.scale(unit,unit)
- c.save();c.translate(0,-24*(1-enter));c.globalAlpha=enter
- glow(0,-295,390,'#001716',.32)
- for(const sign of [-1,1])path([[sign*200,-295],[sign*346,-295]],null,grad(sign*200,0,sign*346,0,'#ffda86','#ffda8600'),2)
- text('✦  WINNER  ✦',0,-295,52,grad(0,-325,0,-265,'#fffdea','#ffeeac','#e79d3e'),700,'Georgia')
- c.restore()
- c.globalAlpha=enter;c.translate(0,24*(1-enter))
- c.fillStyle=grad(0,90,0,410,'#00121000','#001210fa','#001210');c.fillRect(-W/unit,90,2*W/unit,320)
- text(names[a.s].toUpperCase()+' SECTION',0,166,23,colors[a.s])
- text('Row '+'ABCDEF'[a.r]+'  ·  Seat '+(a.j+1),0,222,57,'#ffe4a3',700,'Georgia')
- c.restore()
+ drawWinnerCaption(a,reduced.matches?1:1-(1-Math.min(1,t/.42))**3)
  if(!reduced.matches&&t<1.1){
  for(let j=0;j<48;j++){
  const angle=j*2.4,r=(.125+.33*(1-(1-t/1.1)**3))*(1+.12*Math.sin(j*13))
@@ -581,50 +614,116 @@ function reveal(now,a){
  }
  }
  celebrate(now)
+ beginWinnerExit=()=>{
+ const elapsed=zoomLength+Math.max(0,last-start)
+ const initialOpacity=1-(1-Math.min(1,(elapsed-zoomLength)/420))**3
+ const started=performance.now()
+ const transition=now=>{
+ if(mode!=='returning')return
+ const p=Math.min(1,(now-started)/1650)
+ if(p===1||reduced.matches){finishReturn();return}
+ const eased=p*p*(3-2*p)
+ closeup(a,1-eased,elapsed,eased)
+ const captionFade=Math.max(0,1-p*2.7)
+ if(captionFade>0)drawWinnerCaption(a,captionFade*initialOpacity)
+ frame=requestAnimationFrame(transition)
+ }
+ frame=requestAnimationFrame(transition)
+ }
  redrawWinner=()=>{
  cancelAnimationFrame(frame)
  last=-Infinity
  celebrate(performance.now())
  }
 }
-let redrawWinner
+let redrawWinner,beginWinnerExit
 reduced.addEventListener("change",()=>redrawWinner?.())
-function next(){
+function finishReturn(){
+ redrawWinner=null
+ beginWinnerExit=null
+ cancelAnimationFrame(frame)
+ overlay.clearRect(0,0,W,H)
+ lobbyStartedAt=undefined
+ lobbyEye.copy(home)
+ lobbyAim.copy(homeTarget)
+ mode='idle'
+ $('main').classList.remove('reveal','returning')
+ if(!reduced.matches)$('main').classList.add('lobby-arrival')
+ paint()
+ refresh()
+}
+function returnToLobby(){
  if(mode!=='win')return
- redrawWinner=null;cancelAnimationFrame(frame);overlay.clearRect(0,0,W,H);mode='idle';$('#next').hidden=true;$('main').classList.remove('reveal');paint();refresh()
+ cancelAnimationFrame(frame)
+ redrawWinner=null
+ if(reduced.matches){finishReturn();return}
+ mode='returning'
+ $('main').classList.add('returning')
+ beginWinnerExit()
 }
-$('#next').onclick=next
-$('#sound').onclick=()=>{sound=!sound;$('#sound').classList.toggle('muted',!sound);$('#sound').setAttribute('aria-pressed',sound);enable(sound)}
-if(!document.fullscreenEnabled)$('#full').hidden=true
-$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('main').requestFullscreen()
-function log(){
- $('ol').innerHTML=history.length?history.map((id,i)=>'<li><b>#'+(i+1)+'</b>'+seats[id].label+'</li>').reverse().join(''):'No winners yet.'
- $('#reset').disabled=!history.length;$('#reset').textContent='Reset all draws'
+function toggleSound(){
+ sound=!sound
+ enable(sound)
 }
-$('#historyBtn').onclick=()=>{log();dialog.showModal()}
-$('#close').onclick=()=>dialog.close()
-$('#reset').onclick=()=>{if($('#reset').textContent==='Reset all draws'){$('#reset').textContent='Confirm reset of all winners';return}history=[];store();refresh();paint();dialog.close()}
-window.addEventListener('keydown',e=>{
- if(dialog.open)return
- if(e.ctrlKey&&!e.altKey&&!e.metaKey&&/^[1-4]$/.test(e.key)){e.preventDefault();if(!e.repeat)draw(+e.key-1)}
- if(mode==='win'&&['Enter','Escape',' '].includes(e.key)){e.preventDefault();next()}
+async function toggleFullscreen(){
+ if(!document.fullscreenEnabled)return
+ try{
+ if(document.fullscreenElement)await document.exitFullscreen()
+ else await document.documentElement.requestFullscreen()
+ }catch(error){
+ console.warn('Fullscreen unavailable',error)
+ }
+}
+let resetPending=false
+const historyMessage=$('#history-message')
+function showResetPrompt(show){
+ resetPending=show
+ historyMessage.hidden=!show
+ historyMessage.textContent=show?'Clear all winners? Press Enter to confirm or Esc to cancel.':''
+}
+function toggleHistory(){
+ if(dialog.open){
+ dialog.close()
+ return
+ }
+ if(mode!=='idle')return
+ $('ol').innerHTML=history.length?history.map((id,i)=>'<li><b>#'+(i+1)+'</b>'+seats[id].label+'</li>').reverse().join(''):'<li>No winners yet.</li>'
+ dialog.showModal()
+ $('ol').focus()
+}
+dialog.addEventListener('close',()=>showResetPrompt(false))
+window.addEventListener('keydown',event=>{
+ if(dialog.open&&resetPending&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
+ if(event.key==='Escape'){
+ event.preventDefault()
+ showResetPrompt(false)
+ return
+ }
+ if(event.key==='Enter'&&!event.repeat){
+ event.preventDefault()
+ history=[]
+ store()
+ showResetPrompt(false)
+ dialog.close()
+ refresh()
+ paint()
+ return
+ }
+ }
+ if(!event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||!/^[1-9]$/.test(event.key))return
+ event.preventDefault()
+ if(event.repeat)return
+ switch(event.key){
+ case '6': toggleSound();return
+ case '7': toggleFullscreen();return
+ case '8': toggleHistory();return
+ case '9':
+   if(dialog.open&&history.length)showResetPrompt(true)
+   return
+ default:
+   if(dialog.open)return
+   if(event.key==='5')returnToLobby()
+   else draw(Number(event.key)-1)
+ }
 })
 size();refresh();refreshStill=snow($('#snow'),reduced,idleLighting)
-const chooser=$('#choose'),badge=$('#logo img')
-function displayLogo(data){if(!data)return;badge.src=data;badge.hidden=false;$('.brand').hidden=true}
-try{displayLogo(localStorage.getItem('starseat.logo'))}catch{}
-$('#logo').onclick=()=>chooser.click()
-chooser.onchange=async()=>{
- const file=chooser.files[0]
- if(!file)return
- try{
- const img=await createImageBitmap(file)
- const canvas=document.createElement('canvas'),scale=Math.min(1,720/Math.max(img.width,img.height))
- canvas.width=Math.max(1,img.width*scale);canvas.height=Math.max(1,img.height*scale)
- canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);img.close()
- const data=canvas.toDataURL()
- displayLogo(data)
- try{localStorage.setItem('starseat.logo',data)}catch{alert('Logo loaded for this session only.')}
- }catch{alert('Please select a PNG, JPEG or WebP image.')}
- chooser.value=''
-}

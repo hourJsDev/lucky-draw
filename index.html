@@ -16,11 +16,20 @@
           15px system-ui,
           sans-serif;
         overflow: hidden;
+        display: grid;
+        place-items: center;
+        height: 100dvh;
+        background: #05080c;
+      }
+      :root:fullscreen {
+        background: #05080c;
       }
       main {
         position: relative;
-        width: 100%;
-        height: 100dvh;
+        width: min(100vw, 237.5dvh);
+        height: min(100dvh, calc(100vw * 8 / 19));
+        aspect-ratio: 19 / 8;
+        container-type: size;
         isolation: isolate;
         background: radial-gradient(ellipse at 50% 22%, #155047, #072c2b 52%, #031416 90%);
       }
@@ -42,98 +51,13 @@
       #auditorium {
         z-index: 0;
       }
-      header,
-      nav,
-      .tools,
-      .brand,
-      button,
-      .stat {
-        display: flex;
-        align-items: center;
-      }
-      header {
-        position: absolute;
-        top: 3.3%;
-        left: 3.5%;
-        right: 3.5%;
-        justify-content: space-between;
-      }
-      .brand {
-        font-weight: 750;
-        letter-spacing: 0.035em;
-        font-size: min(1.28vw, 2.2vh);
-        gap: 0.6em;
-        padding: 0.55em 0.85em;
-        background: #041e1de8;
-        border: 1px solid #ffd58b55;
-        border-radius: 12px;
-      }
-      .brand svg {
-        width: 1.55em;
-        height: 1.55em;
-        color: #ffda87;
-      }
-      svg {
-        width: 21px;
-        height: 21px;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 1.7;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-      }
-      .tools {
-        gap: 10px;
-      }
-      button {
-        justify-content: center;
-        cursor: pointer;
-        font: inherit;
-        font-weight: 600;
-        color: inherit;
-        gap: 10px;
-        background: #14192dd9;
-        border: 1px solid #ffffff26;
-        border-radius: 12px;
-        min-height: 42px;
-        padding: 0 15px;
-        transition:
-          filter 0.2s,
-          transform 0.2s;
-      }
-      button:hover:enabled {
-        filter: brightness(1.32);
-        transform: translateY(-2px);
-      }
-      button:disabled {
-        cursor: default;
-        opacity: 0.48;
-      }
-      button:focus-visible {
-        outline: 3px solid white;
-        outline-offset: 4px;
-      }
-      .icon {
-        width: 42px;
-        padding: 0;
-      }
-      .muted path:last-child {
-        display: none;
-      }
-      .muted:after {
-        content: "";
-        width: 22px;
-        border-bottom: 2px solid;
-        position: absolute;
-        transform: rotate(-45deg);
-      }
       .title {
         position: absolute;
         top: 4.6%;
         text-align: center;
         width: 100%;
         pointer-events: none;
-        font-size: min(8.65vh, 6.6vw);
+        font-size: min(9.2cqh, 6.6cqw);
       }
       .stars {
         letter-spacing: 0.22em;
@@ -161,9 +85,11 @@
         filter: drop-shadow(0 3px 0 #673718) drop-shadow(0 0 24px #ffba412b);
       }
       .stat {
+        display: flex;
+        align-items: center;
         justify-content: center;
         gap: 8px;
-        font-size: clamp(12px, 1.8vh, 20px);
+        font-size: clamp(12px, 2.2cqh, 20px);
         font-weight: 500;
         color: #d8dbea;
       }
@@ -173,54 +99,6 @@
         width: 7px;
         height: 7px;
         box-shadow: 0 0 12px #46efc0;
-      }
-      nav {
-        position: absolute;
-        bottom: 4%;
-        width: min(90%, 125vh);
-        left: 50%;
-        transform: translateX(-50%);
-        gap: 1.2%;
-      }
-      nav button {
-        flex: 1;
-        min-width: 0;
-        height: clamp(52px, 8vh, 95px);
-        font-size: clamp(14px, 1.95vh, 26px);
-        background: linear-gradient(165deg, color-mix(in srgb, var(--c) 20%, #101328), #101328);
-        border-color: color-mix(in srgb, var(--c) 44%, #171931);
-        box-shadow:
-          inset 0 1px #ffffff12,
-          0 6px 15px #02031155;
-      }
-      nav svg {
-        color: var(--c);
-        width: 1.45em;
-        height: 1.45em;
-      }
-      kbd {
-        color: #e4e6fa;
-        font: 500 0.76em system-ui;
-        white-space: nowrap;
-        border: 1px solid #ffffff30;
-        border-radius: 6px;
-        padding: 4px 7px;
-        background: #060a193d;
-      }
-      nav .gold svg {
-        color: inherit;
-      }
-      .gold,
-      nav button:last-child {
-        color: #301e09;
-        background: linear-gradient(#ffe5a1, #efb85a);
-        border-color: #ffdf92;
-        box-shadow: 0 3px 22px #ffbc431f;
-      }
-      .gold kbd {
-        color: inherit;
-        border-color: #86551e66;
-        background: #ffffff2e;
       }
       dialog {
         background: linear-gradient(145deg, #1c2441, #0d1023);
@@ -238,13 +116,10 @@
       h2 {
         margin: 4px 0 18px;
       }
-      #close {
-        float: right;
-      }
       ol {
         padding: 0;
         list-style: none;
-        max-height: 48vh;
+        max-height: 48cqh;
         overflow: auto;
       }
       li {
@@ -257,56 +132,20 @@
       li b {
         color: #ffdc8d;
       }
-      li button {
-        margin-left: auto;
-        font-size: 13px;
-        min-height: 32px;
-      }
-      #reset {
-        width: 100%;
-        margin-top: 20px;
+      #history-message {
+        margin-bottom: 0;
+        color: #ffdc8d;
       }
       #fx {
         z-index: 1;
       }
-      #next {
-        position: absolute;
-        top: 84%;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 2;
-        padding: 0 24px;
-        height: 50px;
-      }
-      main.reveal nav,
-      main.reveal .title,
-      main.reveal .tools {
+      main.reveal .title {
         visibility: hidden;
       }
       [hidden] {
         display: none !important;
       }
-      @media (max-width: 1000px) {
-        kbd {
-          display: none;
-        }
-      }
-      @media (max-height: 550px) {
-        .tools button {
-          min-height: 32px;
-          padding: 0 8px;
-          font-size: 12px;
-        }
-        .icon {
-          width: 32px;
-        }
-        nav button {
-          min-height: 34px;
-          height: 10vh;
-        }
-        nav {
-          bottom: 2%;
-        }
+      @container (max-height: 420px) {
         .title {
           top: 2%;
         }
@@ -314,28 +153,7 @@
           font-size: 11px;
         }
       }
-      header {
-        z-index: 3;
-        align-items: flex-start;
-        pointer-events: none;
-      }
-      header button {
-        pointer-events: auto;
-      }
-      #logo {
-        background: none;
-        border: none;
-        padding: 0;
-      }
-      #logo img {
-        max-height: 10vh;
-        max-width: 13vw;
-        border-radius: 6px;
-        filter: drop-shadow(0 3px 10px #0007);
-      }
-      main.drawing nav,
-      main.drawing .title,
-      main.drawing #historyBtn {
+      main.drawing .title {
         visibility: hidden;
       }
       main::after {
@@ -357,6 +175,13 @@
         }
       }
       @media (prefers-reduced-motion: no-preference) {
+        main.lobby-arrival .title {
+          animation: show-lobby-title .38s ease-out both;
+        }
+        @keyframes show-lobby-title {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
         main:not(.drawing, .reveal) h1 {
           background-image: linear-gradient(110deg, transparent 44%, #fffce3 50%, transparent 56%), linear-gradient(#fffce4 18%, #ffdf98 56%, #db9341 92%);
           background-size:
@@ -390,73 +215,22 @@
             box-shadow: 0 0 2px 9px #61ecc500;
           }
         }
-        nav .gold {
-          position: relative;
-          overflow: hidden;
-        }
-        nav .gold::after {
-          content: "";
-          position: absolute;
-          inset: 0;
-          background: linear-gradient(110deg, transparent 32%, #fff9 48%, transparent 64%);
-          animation: glint 5.5s ease-in-out infinite;
-          pointer-events: none;
-        }
-        @keyframes glint {
-          0%,
-          58% {
-            transform: translateX(-100%);
-          }
-          90%,
-          100% {
-            transform: translateX(100%);
-          }
-        }
       }
     </style>
   </head>
   <body>
     <main>
       <canvas id="backdrop" aria-hidden="true"></canvas><canvas id="scene"></canvas><canvas id="auditorium" aria-hidden="true"></canvas><canvas id="snow"></canvas>
-      <header>
-        <button id="logo" title="Choose local logo" aria-label="Choose local logo">
-          <span class="brand"
-            ><svg viewBox="0 0 36 36">
-              <g transform="rotate(-15 18 18)">
-                <path fill="currentColor" stroke="none" d="M5 6h26q3 0 3 3v5a4 4 0 0 0 0 8v5q0 3-3 3H5q-3 0-3-3v-5a4 4 0 0 0 0-8V9q0-3 3-3" />
-                <path stroke="none" fill="#101329" d="M18 9l2.7 5.8 6.3.8-4.6 4.5 1.1 6.2L18 23l-5.5 3.3 1.1-6.2L9 15.6l6.3-.8Z" />
-              </g></svg
-            >NLF CCV LUCKY DRAW</span
-          ><img hidden alt="Event logo" /></button
-        ><input type="file" id="choose" accept="image/png,image/jpeg,image/webp" hidden />
-        <div class="tools">
-          <button id="historyBtn" aria-label="Winner history">
-            <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.2 7M3 5v6h6m3-4v5l3 2" /></svg><span>History</span>
-          </button>
-          <button id="sound" class="icon" aria-label="Toggle sound" title="Toggle sound" aria-pressed="true">
-            <svg viewBox="0 0 24 24">
-              <path d="M3 9h4l5-4v14l-5-4H3Z" />
-              <path d="M16 9q3 3 0 6m3-9q6 6 0 12" />
-            </svg>
-          </button>
-          <button id="full" class="icon" aria-label="Fullscreen" title="Fullscreen">
-            <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" /></svg>
-          </button>
-        </div>
-      </header>
       <div class="title">
         <div class="stars">✦ &nbsp; MERRY CHRISTMAS &nbsp; ✦</div>
         <h1>Lucky Seat</h1>
         <div class="stat" role="status"><i></i><span id="status"></span></div>
       </div>
-      <nav aria-label="Draw a winner"></nav>
       <canvas id="fx"></canvas>
-      <button class="gold" id="next" hidden>Continue &nbsp; →</button>
-      <dialog>
-        <button class="icon" id="close" aria-label="Close">✕</button>
-        <h2>Winner history</h2>
-        <ol></ol>
-        <button id="reset">Reset all draws</button>
+      <dialog aria-labelledby="history-title">
+        <h2 id="history-title">Winner history</h2>
+        <ol tabindex="0" aria-label="Previous winners"></ol>
+        <p id="history-message" role="status" hidden></p>
       </dialog>
     </main>
     <script src="game.js"></script>

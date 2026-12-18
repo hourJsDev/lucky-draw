@@ -13,7 +13,7 @@ export function createChristmasRoom(world){
   carpet.width=carpet.height=1024
   const weave=carpet.getContext('2d')
   const field=weave.createRadialGradient(512,512,32,512,512,720)
-  field.addColorStop(0,'#274442');field.addColorStop(.54,'#172f31');field.addColorStop(1,'#0b2125')
+  field.addColorStop(0,'#454b47');field.addColorStop(.54,'#283a38');field.addColorStop(1,'#142827')
   weave.fillStyle=field;weave.fillRect(0,0,1024,1024)
   weave.strokeStyle='#ae85473d';weave.lineWidth=1.2
   for(const radius of [287,294,381,388,474,481]){
@@ -100,7 +100,7 @@ export function createChristmasRoom(world){
   }
   const treeLocations=[[-238,-350,1],[238,-350,1],[-716,-150,.82],[716,-150,.82],[-605,410,.9],[605,410,.9]]
   for(const [x,z,scale] of treeLocations){
-    const base= Math.abs(x)<300?-9:-126
+    const base= Math.abs(x)<300?-106:-126
     const trunk=new Mesh(new CylinderGeometry(4,7,38*scale,10),new MeshStandardMaterial({color:'#634023'}))
     trunk.position.set(x,base+19*scale,z)
     world.add(trunk)
@@ -132,8 +132,5 @@ export function createChristmasRoom(world){
   const bulbs=batch(new SphereGeometry(2.25,8,6),new MeshBasicMaterial(),lights)
   batch(new BoxGeometry(16,15,14),new MeshStandardMaterial({roughness:.52}),giftBoxes)
   batch(new BoxGeometry(2.7,15.1,14.2),brass,goldRibbon)
-  const runner=new Mesh(new BoxGeometry(265,1,520),new MeshStandardMaterial({color:'#41222c',roughness:.94}))
-  runner.position.set(0,-125,-110)
-  world.add(runner)
   return (time,reduced)=>bulbs.material.color.setScalar(reduced?1:.94+.12*Math.sin(time*2.6))
 }

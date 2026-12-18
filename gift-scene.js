@@ -142,9 +142,17 @@ export function createGiftScene(world){
     item.scale.set(2*radius,axis.length()*.63,2*radius)
   }
 
-  return function renderGiftScene(seat,cue){
+  return function renderGiftScene(seat,cue,opacity=1){
     scene.visible=!!cue
     if(!cue)return
+    for(const material of Object.values(palette)){
+      material.opacity=opacity
+      material.transparent=opacity<1
+      material.depthWrite=opacity>=1
+    }
+    gildedLight.transparent=opacity<1
+    gildedLight.depthWrite=opacity>=1
+    gildedLight.opacity=opacity
     scene.position.copy(seat.pos)
     scene.rotation.y=seat.yaw
     const {t,side,approach,handoff,hug,party,winnerX,jesusX,giftX,giftY,giftZ,reduced}=cue
@@ -160,8 +168,8 @@ export function createGiftScene(world){
     gift.position.set(giftX,giftY,giftZ+5*party)
     gift.rotation.y=.16*(1-handoff)-side*.18*party
     gift.rotation.z=.16*party
-    glow.material.opacity=reduced?.73:.72+.11*Math.sin(t*1.7)
-    blessing.intensity=1350+430*(hug+party)
+    glow.material.opacity=(reduced?.73:.72+.11*Math.sin(t*1.7))*opacity
+    blessing.intensity=(1350+430*(hug+party))*opacity
     // Animate the sleeves from the gift-carrying pose into the embrace.
     for(let i=0;i<2;i++){
       const sign=i?1:-1

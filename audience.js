@@ -68,7 +68,7 @@ export function createAudience(world,seats){
     return {seat,sine:Math.sin(seat.yaw),cosine:Math.cos(seat.yaw),
       build:.86+.24*Math.abs(Math.sin(i*3.43+2)),phase:i*2.39996}
   })
-  let lastWinner=null,lastTime=-1
+  let lastWinner=null,lastTime=-1,lastCheer=-1
 
   function local(person,x,y,z,target){
     const {seat,sine,cosine}=person
@@ -162,9 +162,10 @@ export function createAudience(world,seats){
   }
 
   return function renderAudience(time,winner,cheer,reduced,cue){
-    if(lastWinner===winner&&time===lastTime)return
+    if(lastWinner===winner&&time===lastTime&&cheer===lastCheer)return
     lastWinner=winner
     lastTime=time
+    lastCheer=cheer
     for(const person of people)pose(person,winner,time,cheer,reduced,cue)
     for(const mesh of meshes)mesh.instanceMatrix.needsUpdate=true
   }

@@ -10,22 +10,20 @@ const {chromium}=require('@playwright/test'),assert=require('node:assert');
  for(let i=1;i<=4;i++){
  const started=Date.now();await p.keyboard.press('Control+'+i)
  if(i===1){await p.waitForTimeout(5650);await p.screenshot({path:"/private/tmp/fly.png"})}
- await p.locator('#next').waitFor({timeout:26000})
+ await p.locator('main.reveal').waitFor({timeout:26000})
  console.log('Elapsed',Date.now()-started);assert(Date.now()-started>=19900);let result=await p.locator('#status').textContent()
  console.log(result)
  if(i<4)assert(result.includes(['','Left','Center','Right'][i]))
  if(i===1){await p.waitForTimeout(700);await p.screenshot({path:'/private/tmp/reveal.png'});await p.emulateMedia({reducedMotion:"reduce"})}
- await p.locator('#next').click()
+ await p.keyboard.press('Control+5')
+ await p.locator('main.reveal').waitFor({state:'detached'})
  }
- await p.setInputFiles('#choose','/private/tmp/ready.png')
- await p.locator('#logo img').waitFor()
  await p.reload()
- await p.locator('#logo img').waitFor()
- assert.match(await p.locator('#status').textContent(),/153/)
- await p.click('#historyBtn')
+ assert.match(await p.locator('#status').textContent(),/131/)
+ await p.keyboard.press('Control+8')
  assert.equal(await p.locator('li').count(),4)
- await p.click('#reset');await p.click('#reset')
- assert.match(await p.locator('#status').textContent(),/157/)
+ await p.keyboard.press('Control+9');await p.keyboard.press('Enter')
+ assert.match(await p.locator('#status').textContent(),/135/)
  assert.deepEqual(errors,[])
  console.log('Offline draws, history and reset passed')
  }finally{await browser.close()}

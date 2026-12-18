@@ -2,7 +2,7 @@ const {chromium}=require('@playwright/test'), assert=require('node:assert/strict
 ;(async()=>{
 const browser=await chromium.launch({channel:'chrome'})
 try{
-for(const [key,index,number] of [[1,0,1],[2,85,16],[3,35,8],[4,52,6]]){
+for(const [key,index,number] of [[1,0,1],[2,48,7],[3,41,6],[4,52,2]]){
  const p=await browser.newPage({offline:true,viewport:{width:1280,height:720}})
  // Exercise the Canvas fallback, including its projected chair-number alignment.
  await p.addInitScript(()=>{
@@ -68,7 +68,10 @@ for(const [key,index,number] of [[1,0,1],[2,85,16],[3,35,8],[4,52,6]]){
  count++
  if(key===1&&ms===25500)await p.screenshot({path:'/private/tmp/afterglow.png'})
  }
- console.log('Ctrl+'+key,count,'frames aligned',await p.locator('#status').textContent())
+ const result=await p.locator('#status').textContent()
+ assert.match(result,/Winner · (Left|Center|Right) · Row [1-7] · Seat [1-7]/)
+ if(key===2)assert.match(result,/Center · Row 7 · Seat 7/)
+ console.log('Ctrl+'+key,count,'frames aligned',result)
  await p.close()
 }
 }finally{await browser.close()}

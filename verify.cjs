@@ -30,7 +30,7 @@ await p.evaluate(()=>{
  return original.call(this,label,...args)
  }
  document.addEventListener('keydown',()=>window.started=performance.now(),{once:true})
- new MutationObserver(()=>{if(!document.querySelector('#next').hidden)window.elapsed=performance.now()-window.started}).observe(document.querySelector('#next'),{attributes:true})
+ new MutationObserver(()=>{if(document.querySelector('main').classList.contains('reveal'))window.elapsed=performance.now()-window.started}).observe(document.querySelector('main'),{attributeFilter:['class']})
 })
 const start=Date.now()
 await p.keyboard.press('Control+4')
@@ -39,9 +39,9 @@ for(let i of [4,9,14,17,19]){
 
  const level=await p.evaluate(()=>{const a=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(a);return Math.max(...a)})
  console.log(i,level)
- if(i===4||i===9)await p.click('#sound')
+ if(i===4||i===9)await p.keyboard.press('Control+6')
 }
-await p.locator('#next').waitFor({timeout:5000})
+await p.locator('main.reveal').waitFor({timeout:5000})
 const frames=await p.evaluate(()=>window.zoomFrames.filter(t=>t>=15600))
 const gaps=frames.slice(1).map((v,i)=>v-frames[i])
 console.log('Zoom frames',frames.length,'max interval',Math.max(...gaps))
@@ -50,6 +50,6 @@ const elapsed=await p.evaluate(()=>window.elapsed)
 assert.deepEqual(await p.evaluate(()=>window.timers),[])
 assert(elapsed>=19990&&elapsed<21000)
 console.log(elapsed,"ms, no timer text", await p.locator('#status').textContent())
-await p.click('#next');assert.match(await p.locator('#status').textContent(),/156/)
+await p.keyboard.press('Control+5');await p.locator('main.reveal').waitFor({state:'detached'});assert.match(await p.locator('#status').textContent(),/134/)
 }finally{await b.close()}
 })()
