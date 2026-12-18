@@ -5,6 +5,11 @@ try{
 const p=await b.newPage({offline:true,viewport:{width:1280,height:720}})
 p.on('pageerror',e=>console.log('ERROR',e.message))
 await p.addInitScript(()=>{
+ const getContext=HTMLCanvasElement.prototype.getContext
+ HTMLCanvasElement.prototype.getContext=function(type,...options){
+ if(this.id==='auditorium'&&type==='webgl2')return null
+ return getContext.call(this,type,...options)
+ }
  const orig=AudioNode.prototype.connect
  AudioNode.prototype.connect=function(dst,...args){
  if(dst instanceof AudioDestinationNode){

@@ -41,19 +41,3 @@ export function fountains(c,w,h,t){
  }
  c.restore()
 }
-export function comet(c,from,to,phase){
- const [x,y]=from,[u,v]=to
- const distance=Math.hypot(u-x,v-y)
- if(distance<55||phase>=1)return
- c.save();c.globalCompositeOperation='lighter'
- const bend=Math.min(100,distance*.23)
- c.beginPath()
- for(let j=0;j<=22;j++){
- const a=phase+(1-phase)*j/22
- c.lineTo(x+(u-x)*a,y+(v-y)*a-bend*4*a*(1-a))
- }
- const g=c.createLinearGradient(x,y,u,v)
- g.addColorStop(0,'#ffd34a00');g.addColorStop(1,'#ffdb72cc')
- c.strokeStyle=g;c.globalAlpha=(1-phase)*.6;c.lineWidth=2.2;c.stroke()
- c.restore()
-}

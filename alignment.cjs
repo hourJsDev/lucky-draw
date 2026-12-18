@@ -4,6 +4,14 @@ const browser=await chromium.launch({channel:'chrome'})
 try{
 for(const [key,index,number] of [[1,0,1],[2,85,16],[3,35,8],[4,52,6]]){
  const p=await browser.newPage({offline:true,viewport:{width:1280,height:720}})
+ // Exercise the Canvas fallback, including its projected chair-number alignment.
+ await p.addInitScript(()=>{
+ const getContext=HTMLCanvasElement.prototype.getContext
+ HTMLCanvasElement.prototype.getContext=function(type,...options){
+ if(this.id==='auditorium'&&type==='webgl2')return null
+ return getContext.call(this,type,...options)
+ }
+ })
  await p.goto('file://'+process.cwd()+'/Lucky Seat.html')
  if(key===1)await p.screenshot({path:"/private/tmp/lobby.png"})
  await p.evaluate(index=>{
@@ -44,7 +52,6 @@ for(const [key,index,number] of [[1,0,1],[2,85,16],[3,35,8],[4,52,6]]){
  if(previous)assert(Math.hypot(hit.x-previous.x,hit.y-previous.y)>1e-7,'Camera stalled')
  previous=hit
  }
- if(key===2&&[3900,7800,11700].includes(ms))await p.screenshot({path:"/private/tmp/orbit"+ms+".png"})
  if(key===1&&[15600,16500,18200,19700].includes(ms))await p.screenshot({path:'/private/tmp/check'+ms+'.png'})
  assert.equal(hit.delta.length,2)
  assert(hit.delta.every(x=>x<.01))
