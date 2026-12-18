@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lucky Seat Remote</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #091619; color: #eff8f5; font: 16px system-ui, sans-serif; }
+  main { max-width: 620px; margin: auto; padding: 24px 16px; }
+  h1 { margin: 0; font: 700 34px Georgia, serif; color: #ffe1a5; }
+  #status { min-height: 1.4em; color: #b7d8cc; }
+  #notice { min-height: 2.5em; color: #ffda91; }
+  .controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+  button { border: 1px solid #7db1a670; border-radius: 10px; min-height: 51px; padding: 8px; background: #19363b; color: inherit; font: 650 15px system-ui; }
+  button:disabled { opacity: .4; }
+  button:focus-visible { outline: 2px solid #ffdc82; outline-offset: 2px; }
+  button[data-action="4"] { border-color: #e2b65c; color: #ffde9a; }
+  #history { padding: 8px 0; }
+  li { margin-bottom: 6px; }
+</style>
+<main>
+  <h1>Lucky Seat Remote</h1>
+  <p id="status" role="status">Connecting to the display…</p>
+  <div class="controls" role="group" aria-label="Game controls">
+    <button data-action="1" disabled>Left</button>
+    <button data-action="2" disabled>Center</button>
+    <button data-action="3" disabled>Right</button>
+    <button data-action="4" disabled>All seats</button>
+    <button data-action="5" disabled>Continue</button>
+    <button data-action="6" disabled>Sound</button>
+    <button data-action="7" disabled>Fullscreen</button>
+    <button data-action="8" disabled>History</button>
+    <button data-action="9" disabled>Reset</button>
+    <button data-action="cancel" disabled hidden>Cancel reset</button>
+  </div>
+  <p id="notice" role="status"></p>
+  <section id="history" hidden>
+    <h2>Winner history</h2>
+    <ol></ol>
+  </section>
+</main>
+<script src="/phone.js"></script>
+</html>

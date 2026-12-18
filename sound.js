@@ -27,6 +27,12 @@ function init(){
  const wet=ctx.createGain();wet.gain.value=.26
  room.connect(wet).connect(master)
 }
+export function unlockSound(){
+ try{
+ if(!ctx)init()
+ ctx.resume().catch(()=>{})
+ }catch(error){console.warn('Audio unavailable',error)}
+}
 function voice(t,f,end,len,amp,type='sine',attack=.006,pan=0,cut=0,to=cut,space=false){
  const src=f?ctx.createOscillator():ctx.createBufferSource()
  if(f){

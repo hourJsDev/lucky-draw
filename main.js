@@ -1,10 +1,11 @@
+import {setupPhoneRemote} from './remote-display.js'
 import {createAuditorium} from './auditorium.js'
 import {wash,fountains} from './show.js'
 import {upholstery} from './upholstery.js'
-import {score,enable,fanfare} from './sound.js'
+import {score,enable,fanfare,unlockSound} from './sound.js'
 import {decorate,snow} from './holiday.js'
 import {Vector3,PerspectiveCamera} from 'three'
-const $=s=>document.querySelector(s), scene=$('#scene'),backdrop=$('#backdrop'),fx=$('#fx'),ctx=scene.getContext('2d'),overlay=fx.getContext('2d'),dialog=$('dialog')
+const $=s=>document.querySelector(s), scene=$('#scene'),backdrop=$('#backdrop'),fx=$('#fx'),ctx=scene.getContext('2d'),overlay=fx.getContext('2d'),dialog=$('#history-dialog')
 const names=['Left','Center','Right','All seats'],colors=['#51edb6','#ff7680','#8acfff','#ffda87']
 // From the stage, front to back. Excludes the spare chairs stacked against the rear wall.
 const seats=[],rows=[[6,6,6,6,6,7,7],[7,7,7,7,7,7,7],[6,6,6,6,6,6,6]]
@@ -303,10 +304,11 @@ function updateControls(){
  fullscreenControl.disabled=!document.fullscreenEnabled
  fullscreenControl.setAttribute('aria-pressed',String(fullscreen))
  fullscreenControl.querySelector('span').textContent=fullscreen?'Exit fullscreen':'Fullscreen'
+ publishPhoneState?.()
 }
 function refresh(){
- updateControls()
  $('#status').textContent=mode==='spin'?'Drawing from '+(active===3?'all sections':names[active].toLowerCase()+' section')+'…':mode==='win'?'Winner selected':(seats.length-history.length)+' seats remaining'
+ updateControls()
 }
 function pick(n){
  const buf=new Uint32Array(1),limit=2**32-2**32%n
@@ -689,6 +691,7 @@ function toggleSound(){
  updateControls()
 }
 async function toggleFullscreen(){
+ delete fullscreenControl.dataset.remoteRequest
  if(!document.fullscreenEnabled)return
  try{
  if(document.fullscreenElement)await document.exitFullscreen()
@@ -741,6 +744,7 @@ fullscreenControl.addEventListener('click',toggleFullscreen)
 historyControl.addEventListener('click',toggleHistory)
 resetControl.addEventListener('click',()=>resetPending?clearHistory():requestReset())
 window.addEventListener('keydown',event=>{
+ if($('#phone-pairing').open)return
  if(dialog.open&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
  if(event.key==='Escape'){
  event.preventDefault()
@@ -768,4 +772,33 @@ window.addEventListener('keydown',event=>{
    else draw(Number(event.key)-1)
  }
 })
+const remoteControls=[...drawControls,lobbyControl,soundControl,fullscreenControl,historyControl,resetControl]
+function phoneState(){
+ const controls=Object.fromEntries(remoteControls.map((button,index)=>[
+ String(index+1),{label:button.querySelector('span')?.textContent||button.childNodes[0].textContent.trim(),
+ enabled:!button.disabled}
+ ]))
+ controls.cancel={label:'Cancel reset',enabled:resetPending}
+ return {controls,status:mode==='returning'?'Returning to the lobby…':$('#status').textContent,
+ historyOpen:dialog.open,winners:dialog.open?history.slice(-135).reverse().map(id=>seats[id].label):[]}
+}
+function runPhoneAction(action){
+ if(action==='cancel'){
+ if(resetPending)showResetPrompt(false)
+ return ''
+ }
+ const button=remoteControls[Number(action)-1]
+ if(!button||button.disabled)return 'That control is unavailable right now.'
+ if(action==='7'&&!document.fullscreenElement){
+ fullscreenControl.dataset.remoteRequest=''
+ return 'On the display computer, click the highlighted Fullscreen button or press Ctrl+7.'
+ }
+ if(action==='7'){
+ document.exitFullscreen().catch(console.warn)
+ return ''
+ }
+ button.click()
+ return ''
+}
+const publishPhoneState=setupPhoneRemote({snapshot:phoneState,act:runPhoneAction,unlockSound})
 size();refresh();refreshStill=snow($('#snow'),reduced,idleLighting)

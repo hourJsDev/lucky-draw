@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "qrcode": "^1.5.4",
     "three": "^0.180.0"
   },
   "devDependencies": {
@@ -7,6 +8,8 @@
     "esbuild": "^0.28.2"
   },
   "scripts": {
-    "build": "node build.cjs"
+    "build": "node build.cjs",
+    "remote": "node serve.cjs",
+    "start": "node serve.cjs"
   }
 }

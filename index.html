@@ -35,7 +35,7 @@
       .controls {
         height: var(--control-height);
         display: grid;
-        grid-template-columns: repeat(9, minmax(0, 1fr));
+        grid-template-columns: repeat(10, minmax(0, 1fr));
         gap: 6px;
         padding: 10px;
         background: #0e1920;
@@ -57,6 +57,22 @@
       dialog ol:focus-visible { outline: 2px solid #f9cd75; outline-offset: 2px; }
       .controls #draw-all { border-color: #d3ad60; color: #ffe3a2; }
       .controls #lobby-control:enabled { background: #e6c27b; color: #251c0e; }
+      #phone-control { border-color: #74bba2; }
+      #fullscreen-control[data-remote-request] { outline: 2px solid #f9cd75; }
+      #phone-pairing {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        max-width: min(92vw, 400px);
+        max-height: 92dvh;
+        overflow: auto;
+      }
+      #phone-qr { display: block; width: min(100%, 260px); margin: 12px auto; }
+      #phone-pairing a { color: #ffda91; }
+      #phone-pairing button {
+        margin-top: 12px; padding: 9px 13px; border-radius: 8px;
+        background: #19363b; color: inherit; border: 1px solid #abc9b66b;
+      }
       .controls kbd { display: block; margin-top: 3px; font: 10px/1.1 system-ui; opacity: .7; }
       @media (max-width: 880px), (max-height: 426px) {
         body { --control-height: 100px; }
@@ -285,6 +301,7 @@
         <button type="button" id="fullscreen-control" aria-keyshortcuts="Control+7" aria-pressed="false"><span>Fullscreen</span><kbd aria-hidden="true">Ctrl+7</kbd></button>
         <button type="button" id="history-control" aria-keyshortcuts="Control+8" aria-controls="history-dialog" aria-expanded="false"><span>History</span><kbd aria-hidden="true">Ctrl+8</kbd></button>
         <button type="button" id="reset-control" aria-keyshortcuts="Control+9" disabled><span>Reset</span><kbd aria-hidden="true">Ctrl+9</kbd></button>
+        <button type="button" id="phone-control" aria-haspopup="dialog">Phone remote</button>
       </div>
       <dialog id="history-dialog" aria-labelledby="history-title">
         <h2 id="history-title">Winner history</h2>
@@ -293,6 +310,16 @@
       </dialog>
     </div>
     </div>
+    <dialog id="phone-pairing" aria-labelledby="phone-title">
+      <h2 id="phone-title">Pair your phone</h2>
+      <p id="phone-status" role="status"></p>
+      <img id="phone-qr" alt="QR code for the phone remote" hidden>
+      <a id="phone-link" target="_blank" rel="noreferrer" hidden>Open phone remote</a>
+      <div>
+        <button id="phone-close" type="button">Close</button>
+        <button id="phone-disconnect" type="button" hidden>Disconnect phones</button>
+      </div>
+    </dialog>
     <script src="game.js"></script>
   </body>
 </html>

@@ -27,3 +27,14 @@ For a fresh event, choose Reset or press Ctrl+9. Then choose Confirm reset or pr
 ## Projector setup
 
 Choose Fullscreen or press Ctrl+7. The game uses a 19:8 frame and fits it inside the available screen. Test the sound and keyboard before the event. If a shortcut changes browser tabs, return to the game and click in the page before trying again.
+
+## Use a phone as the remote
+
+1. On the display computer, run `npm install` once, then run `npm start` from this project folder. Keep Terminal open while you use the remote.
+2. Open the display address printed in Terminal. The default is `http://127.0.0.1:4173/`. Use this address for phone control instead of opening the HTML file directly.
+3. Connect the phone and display computer to the same Wi-Fi. On the display, click **Phone remote** and scan its QR code with the phone’s camera. Close the QR dialog after pairing. The phone stays connected.
+4. Tap a draw, sound, history, reset, or continue button on the phone. Use **Disconnect phones** in the display’s QR dialog when the event ends.
+
+Phone control runs on the local network and needs no internet after installation. Keep the QR code private while pairing. If the phone cannot reach the display, try a network that lets devices reach each other. If the display has multiple network adapters, start the server with `LUCKY_LAN_IP=192.168.1.25 npm start`, replacing the example address with the display computer’s Wi-Fi address.
+
+The phone’s **Fullscreen** button highlights the display’s Fullscreen control. Chrome requires a local click or Ctrl+7 to enter fullscreen. After setup, the local buttons and shortcuts work alongside the paired phone.
