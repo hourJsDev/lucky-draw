@@ -5,6 +5,7 @@ try{
 for(const [key,index,number] of [[1,0,1],[2,85,16],[3,35,8],[4,52,6]]){
  const p=await browser.newPage({offline:true,viewport:{width:1280,height:720}})
  await p.goto('file://'+process.cwd()+'/Lucky Seat.html')
+ if(key===1)await p.screenshot({path:"/private/tmp/lobby.png"})
  await p.evaluate(index=>{
  const native=crypto.getRandomValues.bind(crypto)
  crypto.getRandomValues=buf=>{crypto.getRandomValues=native;buf[0]=index;return buf}
@@ -21,7 +22,7 @@ for(const [key,index,number] of [[1,0,1],[2,85,16],[3,35,8],[4,52,6]]){
  line(x,y)
  }
  ctx.fillText=(v,x,y,...args)=>{
- if(ctx.fillStyle==='#532a06'){
+ if(ctx.fillStyle==='#ffe6a0'){
  const pos=ctx.getTransform().transformPoint({x,y})
  window.hit={v,origins:window.beams.map(b=>b.origin),delta:window.beams.map(b=>Math.hypot(b.x-pos.x,b.y-pos.y)),x:pos.x/ctx.canvas.width,y:pos.y/ctx.canvas.height}
  }
@@ -34,7 +35,7 @@ for(const [key,index,number] of [[1,0,1],[2,85,16],[3,35,8],[4,52,6]]){
  },index)
  await p.keyboard.press('Control+'+key)
  let count=0,locked,previous
- for(const ms of [5000,15500,15600,16500,17599,17600,17900,18200,18500,18800,19100,19400,19700,20000]){
+ for(const ms of [0,2000,3900,5000,6000,7800,9600,11700,13500,15500,15600,16500,17599,17600,17900,18200,18500,18800,19100,19400,19700,20000]){
  const hit=await p.evaluate(t=>step(t),ms)
  assert(hit)
  if(ms===15600)locked=hit
@@ -43,12 +44,22 @@ for(const [key,index,number] of [[1,0,1],[2,85,16],[3,35,8],[4,52,6]]){
  if(previous)assert(Math.hypot(hit.x-previous.x,hit.y-previous.y)>1e-7,'Camera stalled')
  previous=hit
  }
+ if(key===2&&[3900,7800,11700].includes(ms))await p.screenshot({path:"/private/tmp/orbit"+ms+".png"})
  if(key===1&&[15600,16500,18200,19700].includes(ms))await p.screenshot({path:'/private/tmp/check'+ms+'.png'})
  assert.equal(hit.delta.length,2)
  assert(hit.delta.every(x=>x<.01))
  if(ms>=15600)assert.equal(hit.v,number)
  assert(hit.x>0&&hit.x<1&&hit.y>0&&hit.y<1)
  count++
+ }
+ for(const ms of [21100,25500,30000]){
+ const hit=await p.evaluate(t=>step(t),ms)
+ assert.equal(hit.v,number)
+ assert(hit.delta.length===2&&hit.delta.every(x=>x<.01))
+ assert(Math.abs(hit.x-.5)<.001)
+ assert(Math.abs(hit.y-previous.y)<.001)
+ count++
+ if(key===1&&ms===25500)await p.screenshot({path:'/private/tmp/afterglow.png'})
  }
  console.log('Ctrl+'+key,count,'frames aligned',await p.locator('#status').textContent())
  await p.close()

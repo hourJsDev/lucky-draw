@@ -20,7 +20,7 @@ await p.evaluate(()=>{
  window.timers=[]
  window.zoomFrames=[]
  CanvasRenderingContext2D.prototype.fillText=function(label,...args){
- if(this.fillStyle==='#532a06'&&window.started)window.zoomFrames.push(performance.now()-started)
+ if(this.fillStyle==='#ffe6a0'&&window.started)window.zoomFrames.push(performance.now()-started)
  if(/\d+s\b/.test(label))window.timers.push(label)
  return original.call(this,label,...args)
  }
