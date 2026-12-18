@@ -18,7 +18,9 @@ await p.goto('file://'+process.cwd()+'/Lucky Seat.html')
 await p.evaluate(()=>{
  const original=CanvasRenderingContext2D.prototype.fillText
  window.timers=[]
+ window.zoomFrames=[]
  CanvasRenderingContext2D.prototype.fillText=function(label,...args){
+ if(this.fillStyle==='#532a06'&&window.started)window.zoomFrames.push(performance.now()-started)
  if(/\d+s\b/.test(label))window.timers.push(label)
  return original.call(this,label,...args)
  }
@@ -29,12 +31,16 @@ const start=Date.now()
 await p.keyboard.press('Control+4')
 for(let i of [4,9,14,17,19]){
  await p.waitForTimeout(Math.max(1,start+i*1000-Date.now()))
- await p.screenshot({path:'/private/tmp/seatspin'+i+'.png'})
+
  const level=await p.evaluate(()=>{const a=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(a);return Math.max(...a)})
  console.log(i,level)
  if(i===4||i===9)await p.click('#sound')
 }
 await p.locator('#next').waitFor({timeout:5000})
+const frames=await p.evaluate(()=>window.zoomFrames.filter(t=>t>=15600))
+const gaps=frames.slice(1).map((v,i)=>v-frames[i])
+console.log('Zoom frames',frames.length,'max interval',Math.max(...gaps))
+assert(frames.length>12&&Math.max(...gaps)<500)
 const elapsed=await p.evaluate(()=>window.elapsed)
 assert.deepEqual(await p.evaluate(()=>window.timers),[])
 assert(elapsed>=19990&&elapsed<21000)

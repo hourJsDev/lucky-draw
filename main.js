@@ -64,10 +64,14 @@ function place(a){
  a.pos=new Vector3(x,y,z)
  // The back faces local +Z. Rotate the seat independently of the aisle.
  a.yaw=Math.atan2(x-side*175,z+885)
- const projectAt=angle=>(u,v,w)=>project(new Vector3(u,v,w).applyAxisAngle(up,angle).add(a.pos))
+ const projectAt=angle=>{
+ const cs=Math.cos(angle),sn=Math.sin(angle)
+ return (u,v,w)=>project(new Vector3(x+cs*u+sn*w,y+v,z-sn*u+cs*w))
+ }
  a.point=projectAt(a.yaw)
  a.aisle=projectAt(-side*.4+t*.012)
  a.center=a.point(0,26,0)
+ a.startPoint=a.point(0,25,12)
 }
 seats.forEach(place)
 const order=[...seats].sort((a,b)=>a.center[1]-b.center[1])
@@ -136,11 +140,16 @@ function paint(){
 }
 function size(){
  W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio*1.5,2.5)
- for(let el of [scene,fx]){el.width=W*dpr;el.height=H*dpr;el.getContext('2d').scale(dpr,dpr)}
+ for(const el of [scene,fx]){
+ // Bound the moving canvas fill cost on Retina displays and 4K projectors.
+ const ratio=el===fx?Math.min(devicePixelRatio,Math.sqrt(2600000/(W*H))):dpr
+ el.width=Math.round(W*ratio);el.height=Math.round(H*ratio)
+ el.getContext('2d').scale(el.width/W,el.height/H)
+ }
  $('#snow').width=W;$('#snow').height=H
  paint()
 }
-window.onresize=()=>{size();if(mode==='win')redrawWinner?.();if(mode==='locked')mode='spin'}
+window.onresize=()=>{size();if(mode==='win')redrawWinner?.()}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const pool=i=>seats.filter(a=>(i===3||a.s===i)&&!history.includes(a.id))
 function refresh(){
@@ -153,13 +162,13 @@ function pick(n){
  do{crypto.getRandomValues(buf)}while(buf[0]>=limit)
  return buf[0]%n
 }
-const duration=20000,zoomLength=2400,holdLength=2000,lockTime=duration-zoomLength-holdLength
+const duration=20000,zoomLength=4400,lockTime=duration-zoomLength
 function draw(i){
  if(mode!=='idle'||dialog.open)return
  const list=pool(i);if(!list.length)return
  active=i;mode='spin';refresh()
  const win=list[pick(list.length)]
- score(sound,duration/1000)
+ score(sound,duration/1000,lockTime/1000)
  const start=performance.now()
  stamp=start+duration-zoomLength
  $('main').classList.add('drawing')
@@ -170,16 +179,6 @@ function draw(i){
  if(now>=stamp){
  mode='zoom'
  reveal(now,win)
- return
- }
- // Settle on the actual winner before moving the camera, including edge seats.
- if(ms>=lockTime){
- if(lit!==win||mode!=='locked'){
- mode='locked'
- lit=win
- closeup(win,0)
- }
- frame=requestAnimationFrame(tick)
  return
  }
  if(reduced.matches&&ms<change){frame=requestAnimationFrame(tick);return}
@@ -217,12 +216,40 @@ function flightCamera(ms,list,focus){
  camera.position.copy(home);camera.lookAt(0,0,0);camera.updateMatrixWorld()
  return list
 }
-function fly(ms,lit,trail){
+// Cache the upholstery and numerals once. Project each panel onto the
+// chair's local axes so perspective still changes throughout the flight.
+const panels=new Map()
+function panel(p,number){
+ const key=100*p+number
+ if(panels.has(key))return panels.get(key)
+ const tile=document.createElement('canvas')
+ tile.width=160;tile.height=180
+ const pen=tile.getContext('2d')
+ const [light,mid,base,dark]=palette[p]
+ const fill=pen.createLinearGradient(0,0,0,180)
+ fill.addColorStop(0,mid);fill.addColorStop(.56,base);fill.addColorStop(1,dark)
+ pen.beginPath();pen.roundRect(2,2,156,176,20)
+ pen.fillStyle=fill;pen.fill();pen.lineWidth=3;pen.strokeStyle=light+'99';pen.stroke()
+ pen.fillStyle='#fff';pen.textAlign='center';pen.textBaseline='middle'
+ pen.font='700 64px system-ui';pen.fillText(number,80,76)
+ panels.set(key,tile)
+ return tile
+}
+function fly(ms,lit,trail,zoom=0){
  const t=reduced.matches?0:ms/1000
  c=overlay;c.clearRect(0,0,W,H)
  c.fillStyle=grad(0,0,0,H,'#05201b','#10483c','#021413');c.fillRect(0,0,W,H)
  c.save();layout()
- for(let j=0;j<135;j++){
+ // Compose the seat along a continuous screen path while perspective changes.
+ if(zoom>0){
+ const [x,y]=lit.point(0,25,12)
+ const [sx,sy]=lit.startPoint
+ const pan=1-(1-zoom)**2
+ c.translate(sx+(720-sx)*pan-x,sy+(354-sy)*pan-y)
+ }
+ c.globalAlpha=Math.max(0,1-zoom*1.8)
+ if(zoom<.55){
+ for(let j=0;j<100;j++){
  const [x,y]=project(new Vector3(j*137%2000-1000,420-(j*79+t*32)%670,j*97%980-620))
  glow(x,y,3+j%5,'#ffda8766')
  if(j%4===0)sparkle(x,y,3,'#fff3c5')
@@ -238,43 +265,47 @@ function fly(ms,lit,trail){
  path([row[0].aisle(-20,0,26),row.at(-1).aisle(20,0,26)],null,color+'66',2)
  }
  }
+ }
+ c.globalAlpha=1
  const ordered=seats.map(a=>({a,depth:-a.pos.clone().applyMatrix4(camera.matrixWorldInverse).z})).sort((a,b)=>b.depth-a.depth)
  for(const {a,depth} of ordered){
- if(a===lit)continue
+ if(a===lit||depth<75)continue
  const [x,y]=a.point(0,26,0)
- if(Math.abs(x-720)>Math.max(800,W/H*410)+80||y< -80||y>1000)continue
- const k=D/depth,p=history.includes(a.id)?4:a.s
+ if(Math.abs(x-720)>Math.max(800,W/H*410)+600||y< -450||y>1300)continue
+ const p=history.includes(a.id)?4:a.s
  c.globalAlpha=active===3||a.s===active?.92:.32
  const [light,mid,base,dark,black]=palette[p],f=a.point
  // Lower detail during flight keeps the moving rows inexpensive to draw.
  path([f(-16,17,-20),f(16,17,-20),f(16,17,5),f(-16,17,5)],base,mid)
  path([f(-17,6,-18),f(17,6,-18),f(17,2,12),f(-17,2,12)],black)
  path([f(-15,40,3),f(15,40,3),f(16,37,12),f(-16,37,12)],mid,light,.8)
- const back=[f(-16,37,12),f(-13,40,12),f(13,40,12),f(16,37,12),f(16,7,12),f(13,4,12),f(-13,4,12),f(-16,7,12)]
- path(back,grad(x,y-8*k,x,y+20*k,mid,base,dark),base,1)
- const [tx,ty]=f(0,25,12),[bx,by]=f(10,25,12)
- c.save();c.translate(tx,ty);c.rotate(Math.atan2(by-ty,bx-tx));text(a.j+1,0,0,13*k,'#fff');c.restore()
+ const [tx,ty]=f(0,40,12),[bx,by]=f(0,4,12)
+ const [lx,ly]=f(-16,22,12),[rx,ry]=f(16,22,12)
+ c.save()
+ c.transform((rx-lx)/160,(ry-ly)/160,(bx-tx)/180,(by-ty)/180,tx,ty)
+ c.drawImage(panel(p,a.j+1),-80,0)
+ c.restore()
  }
  c.globalAlpha=1
- c.fillStyle='#03101244';c.fillRect(-4000,-4000,8000,8000)
+ c.fillStyle='rgba(3,16,18,'+(.267+.5*zoom)+')';c.fillRect(-4000,-4000,8000,8000)
  if(!reduced.matches)for(let j=0;j<trail.length;j++){
  const [x,y]=trail[j].point(0,25,12)
  glow(x,y,68-j*12,['#ffcc6888','#ffcc6844','#ffcc6822'][j])
  }
- spotlight(lit,0,t)
+ spotlight(lit,zoom,t)
  c.restore()
  camera.position.copy(home);camera.lookAt(0,0,0);camera.updateMatrixWorld()
 }
 // The beam tips, halo and scaling pivot all use the projected seat number.
-function spotlight(seat,zoom,flightTime=null){
+function spotlight(seat,zoom,flightTime){
  const anchor=seat.point(0,25,12)
  const [x,y]=anchor
  const k=D/-seat.pos.clone().applyMatrix4(camera.matrixWorldInverse).z
- const flying=flightTime!==null
+ const elapsed=Math.max(0,flightTime-lockTime/1000)
  const scale=1+.23*(1-zoom)
  const radius=k*scale
  // Freeze both overhead lights at the end of the sweep. Only the camera moves.
- const lightTime=reduced.matches?0:(flightTime??lockTime/1000)
+ const lightTime=Math.min(flightTime,lockTime/1000)
  for(const sign of [-1,1]){
  const origin=720+sign*355+180*Math.sin(.67*lightTime)
  const top=-250
@@ -282,11 +313,21 @@ function spotlight(seat,zoom,flightTime=null){
  const color=grad(origin,top,x,y,'#ffe3a305','#ffcf763b','#ffeb9a85')
  path([[origin-width,top],[origin+width,top],[x+26*radius,y],[x-26*radius,y]],color)
  }
- glow(x,y,58*radius,'#ffc358bf')
+ glow(x,y,(58+6*Math.sin(elapsed*5))*radius,'#ffc358bf')
+ // Expanding gold rings mark the moment the spotlights find their target.
+ if(elapsed>0&&elapsed<1.6){
+ for(const delay of [0,.28]){
+ const u=(elapsed-delay)/1.25
+ if(u<0||u>1)continue
+ c.save();c.globalAlpha=(1-u)**2;c.lineWidth=2.8*radius
+ c.strokeStyle='#fff1b3';c.beginPath();c.arc(x,y,radius*(23+68*u),0,Math.PI*2);c.stroke();c.restore()
+ }
+ }
  chair(seat,3,scale,anchor,k)
- if(flying)for(let j=0;j<9;j++){
+ for(let j=0;j<9;j++){
  const angle=j*2.4+flightTime*2
- sparkle(x+Math.cos(angle)*32*radius,y+Math.sin(angle)*31*radius,(2+j%3)*k,'#fff4bc')
+ const r=radius*(32+zoom*(5+6*Math.sin(3*angle)))
+ sparkle(x+Math.cos(angle)*r,y+Math.sin(angle)*r,(2+j%3)*k*(1-.54*zoom),'#fff4bc')
  }
 }
 const home=camera.position.clone()
@@ -294,38 +335,19 @@ function moveCamera(a,t){
  const aim=a.pos.clone().add(new Vector3(0,25,0).add(new Vector3(0,0,12).applyAxisAngle(up,a.yaw)))
  const target=new Vector3().lerp(aim,1-(1-t)**1.6)
  const distance=D*Math.pow(243/D,t)
- const angle=a.yaw*t, pitch=.644-.16*t
+ const angle=a.yaw*t+.13*Math.sin(t*Math.PI), pitch=.644-.16*t
  const offset=new Vector3(Math.sin(angle)*Math.cos(pitch),Math.sin(pitch),Math.cos(angle)*Math.cos(pitch)).multiplyScalar(distance)
  camera.position.copy(target).add(offset);camera.lookAt(target);camera.updateMatrixWorld()
 }
-function closeup(a,t){
+function closeup(a,t,elapsed=zoomLength){
  moveCamera(a,t)
- c=overlay;c.clearRect(0,0,W,H)
- c.fillStyle=grad(0,0,0,H,'#104236','#041b20','#031315');c.fillRect(0,0,W,H)
- c.save();layout();c.translate(0,-56*t)
- const visible=[]
- for(let seat of seats){
- const depth=-seat.pos.clone().applyMatrix4(camera.matrixWorldInverse).z
- if(depth<55)continue
- let [x,y]=seat.point(0,26,0),k=D/depth
- if(Math.abs(x-720)>Math.max(730,W/H*420)+k*42||Math.abs(y-455)>610+k*52)continue
- visible.push({seat,depth,x,y,k})
- }
- visible.sort((a,b)=>b.depth-a.depth)
- for(let {seat,x,y,k} of visible){
- if(a===seat)continue
- c.globalAlpha=1
- chair(seat,history.includes(seat.id)?4:seat.s,1,[x,y],k)
- }
- c.fillStyle='rgba(0,15,17,'+(.35+.35*t)+')';c.fillRect(-5000,-5000,10000,10000)
- spotlight(a,t)
- c.restore()
- camera.position.copy(home);camera.lookAt(0,0,0);camera.updateMatrixWorld()
+ fly(lockTime+elapsed,a,[],t)
 }
 function reveal(now,a){
  const raw=Math.min(1,(now-stamp)/zoomLength)
- const m=reduced.matches?1:raw*raw*(3-2*raw)
- closeup(a,m)
+ // Start moving on the very first frame, then ease into the final composition.
+ const m=reduced.matches?1:raw+raw*(1-raw)*(1.36*raw-.36)
+ closeup(a,m,raw*zoomLength)
  if(raw<1){frame=requestAnimationFrame(v=>reveal(v,a));return}
  history.push(a.id);store()
  $('main').classList.remove('drawing');$('main').classList.add('reveal')
@@ -339,13 +361,25 @@ function reveal(now,a){
  closeup(a,1);capture()
  }
  c.drawImage(snapshot,0,0,W,H)
+ const enter=reduced.matches?1:1-(1-Math.min(1,t/.42))**3
  c.save();c.translate(W/2,H*.5);const unit=H/820;c.scale(unit,unit)
+ c.save();c.translate(0,-24*(1-enter));c.globalAlpha=enter
  glow(0,-295,390,'#001716',.32)
  text('✦   W I N N E R   ✦',0,-295,39,'#ffe4a0')
+ c.restore()
+ c.globalAlpha=enter;c.translate(0,24*(1-enter))
  c.fillStyle=grad(0,90,0,410,'#00121000','#001210fa','#001210');c.fillRect(-W/unit,90,2*W/unit,320)
  text(names[a.s].toUpperCase()+' SECTION',0,166,23,colors[a.s])
  text('Row '+'ABCDEF'[a.r]+'  ·  Seat '+(a.j+1),0,222,57,'#ffe4a3',700,'Georgia')
  c.restore()
+ if(!reduced.matches&&t<1.1){
+ for(let j=0;j<48;j++){
+ const angle=j*2.4,r=(.125+.33*(1-(1-t/1.1)**3))*(1+.12*Math.sin(j*13))
+ c.globalAlpha=1-t/1.1
+ sparkle(W/2+H*r*Math.cos(angle),H*(.42+r*Math.sin(angle)),2+j%4,'#ffda87')
+ }
+ c.globalAlpha=1
+ }
  if(!reduced.matches&&t<4)for(let k=0;k<160;k++){
  let u=t*(.76+(k%9)*.05),x=W/2+Math.sin(k*37)*W*.55*u,y=H*(.45-(.38+k%11*.07)*u+.34*u*u)
  if(Math.abs(x-W/2)<H*.15)continue

@@ -33,17 +33,17 @@ for(const [key,index,number] of [[1,0,1],[2,85,16],[3,35,8],[4,52,6]]){
  window.step=t=>{now=t;window.beams=[];window.hit=null;queue.splice(0).forEach(f=>f(now));return window.hit}
  },index)
  await p.keyboard.press('Control+'+key)
- let count=0,locked
+ let count=0,locked,previous
  for(const ms of [5000,15500,15600,16500,17599,17600,17900,18200,18500,18800,19100,19400,19700,20000]){
  const hit=await p.evaluate(t=>step(t),ms)
- if(ms===16500||ms===17599){
- assert.equal(hit,null,'No redraw during the hold')
- continue
- }
  assert(hit)
  if(ms===15600)locked=hit
- if(ms>=17600)assert.deepEqual(hit.origins,locked.origins)
- if(ms===17600)assert.deepEqual(hit,locked)
+ if(ms>=15600){
+ assert.deepEqual(hit.origins,locked.origins)
+ if(previous)assert(Math.hypot(hit.x-previous.x,hit.y-previous.y)>1e-7,'Camera stalled')
+ previous=hit
+ }
+ if(key===1&&[15600,16500,18200,19700].includes(ms))await p.screenshot({path:'/private/tmp/check'+ms+'.png'})
  assert.equal(hit.delta.length,2)
  assert(hit.delta.every(x=>x<.01))
  if(ms>=15600)assert.equal(hit.v,number)

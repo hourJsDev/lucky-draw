@@ -24,7 +24,7 @@ function note(at,f,h,length,level,type='sine',attack=.008,pan=0){
 function bell(t,f,vol,pan=0){
  for(const [ratio,level,len] of [[1,1,1.4],[2.01,.3,.7],[3.94,.15,.35]])note(t,f*ratio,f*ratio,len,vol*level,'sine',.005,pan)
 }
-export function score(enabled,seconds){
+export function score(enabled,seconds,lockSeconds){
  try{
  if(!ctx){
  ctx=new AudioContext()
@@ -49,6 +49,10 @@ export function score(enabled,seconds){
  if(j%2===0||bar>8)bell(time,notes[[1,3,2,3,1,2,3,2][j]]*(j%2?2:1),.046,j%2?.43:-.43)
  }
  }
+ // Mark the winning seat with a low strike and a spreading bell chord.
+ const lock=start+lockSeconds
+ note(lock,160,42,.65,.23)
+ ;[392,523.25,784].forEach((f,i)=>bell(lock+i*.085,f,.095,(i-1)*.45))
  // Accelerating snare roll and rising chime.
  for(let s=seconds-8;s<seconds-.28;s+=s<seconds-5?.25:s<seconds-2?.125:.0625){
  note(start+s,0,0,.112,.035+.009*(s-seconds+8),'noise')
