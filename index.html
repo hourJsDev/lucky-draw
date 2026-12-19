@@ -87,7 +87,6 @@
         position: relative;
         width: 100%;
         aspect-ratio: 19 / 8;
-        container-type: size;
         isolation: isolate;
         background: radial-gradient(ellipse at 50% 22%, #155047, #072c2b 52%, #031416 90%);
       }
@@ -109,54 +108,13 @@
       #auditorium {
         z-index: 0;
       }
-      .title {
+      #status {
         position: absolute;
-        top: 4.6%;
-        text-align: center;
-        width: 100%;
-        pointer-events: none;
-        font-size: min(9.2cqh, 6.6cqw);
-      }
-      .stars {
-        letter-spacing: 0.22em;
-        font-size: 0.21em;
-        font-weight: 700;
-        margin: 0.6em 0;
-        line-height: 1;
-        color: #ffda86;
-        text-shadow: 0 0 18px #ffab36a6;
-      }
-      .stars b {
-        font-size: 1.56em;
-        vertical-align: -0.05em;
-        margin: 0 0.32em;
-      }
-      h1 {
-        margin: 0.05em auto 0.16em;
-        font:
-          bold 1em/1 Georgia,
-          serif;
-        letter-spacing: -0.05em;
-        background: linear-gradient(#fffce4 18%, #ffdf98 56%, #db9341 92%);
-        color: transparent;
-        background-clip: text;
-        filter: drop-shadow(0 3px 0 #673718) drop-shadow(0 0 24px #ffba412b);
-      }
-      .stat {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        font-size: clamp(12px, 2.2cqh, 20px);
-        font-weight: 500;
-        color: #d8dbea;
-      }
-      .stat i {
-        background: #61ecc5;
-        border-radius: 100%;
-        width: 7px;
-        height: 7px;
-        box-shadow: 0 0 12px #46efc0;
+        width: 1px;
+        height: 1px;
+        white-space: nowrap;
+        overflow: hidden;
+        clip-path: inset(50%);
       }
       dialog {
         position: absolute;
@@ -248,22 +206,8 @@
       #fx {
         z-index: 1;
       }
-      main.reveal .title {
-        visibility: hidden;
-      }
       [hidden] {
         display: none !important;
-      }
-      @container (max-height: 420px) {
-        .title {
-          top: 2%;
-        }
-        .stat {
-          font-size: 11px;
-        }
-      }
-      main.drawing .title {
-        visibility: hidden;
       }
       main::after {
         content: "";
@@ -283,59 +227,13 @@
           transition: none;
         }
       }
-      @media (prefers-reduced-motion: no-preference) {
-        main.lobby-arrival .title {
-          animation: show-lobby-title .38s ease-out both;
-        }
-        @keyframes show-lobby-title {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-        main:not(.drawing, .reveal) h1 {
-          background-image: linear-gradient(110deg, transparent 44%, #fffce3 50%, transparent 56%), linear-gradient(#fffce4 18%, #ffdf98 56%, #db9341 92%);
-          background-size:
-            190% 100%,
-            100% 100%;
-          animation: gild 5s ease-in-out infinite;
-        }
-        @keyframes gild {
-          0%,
-          20% {
-            background-position:
-              100% 0,
-              0 0;
-          }
-          75%,
-          100% {
-            background-position:
-              0 0,
-              0 0;
-          }
-        }
-        .stat i {
-          animation: signal 2.4s ease-out infinite;
-        }
-        @keyframes signal {
-          0% {
-            box-shadow: 0 0 0 0 #61ecc588;
-          }
-          85%,
-          100% {
-            box-shadow: 0 0 2px 9px #61ecc500;
-          }
-        }
-      }
     </style>
   </head>
   <body>
     <div class="game-shell">
-    <main>
+    <main aria-label="Lucky Seat">
       <canvas id="backdrop" aria-hidden="true"></canvas><canvas id="scene"></canvas><canvas id="auditorium" aria-hidden="true"></canvas><canvas id="snow"></canvas>
-      <div class="title">
-        <div class="stars">✦ &nbsp; MERRY CHRISTMAS &nbsp; ✦</div>
-        <h1>Lucky Seat</h1>
-        <div class="stat" role="status"><i></i><span id="status"></span></div>
-      </div>
+      <div id="status" role="status"></div>
       <canvas id="fx"></canvas>
     </main>
     <div class="control-deck">

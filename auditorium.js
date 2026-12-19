@@ -1,6 +1,8 @@
 import {createChristmasRoom} from './christmas-room.js'
 import {createGiftScene,giftCue} from './gift-scene.js'
 import {createAudience} from './audience.js'
+import {createVenue,room} from './venue.js'
+import {createStage} from './stage.js'
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Matrix4, Object3D, InstancedMesh,
   Mesh, MeshStandardMaterial, MeshBasicMaterial, Color, BoxGeometry,
@@ -16,7 +18,7 @@ const seatBlue = '#235477'
 const spentColor = '#343944'
 const goldColor = '#ffc86e'
 
-export function createAuditorium(canvas, seats, onAvailability) {
+export function createAuditorium(canvas, seats, rearWall, onAvailability) {
   let renderer
   try {
     renderer = new WebGLRenderer({canvas, alpha: true, antialias: true})
@@ -36,19 +38,22 @@ export function createAuditorium(canvas, seats, onAvailability) {
   })
 
   const world = new Scene()
-  const lightRoom=createChristmasRoom(world)
+  const venue=createVenue(world)
+  const decorations=createChristmasRoom(world)
+  venue.resize(rearWall)
+  decorations.resize(rearWall)
   const view = new PerspectiveCamera()
   const framing = new Matrix4()
   const transform = new Object3D()
   const color = new Color()
   let width, height, appearance = ''
-  world.fog = new FogExp2('#0b2424', .00025)
+  world.fog = new FogExp2('#c4c0af', .00014)
 
-  world.add(new HemisphereLight('#ffecd1', '#385971', 2.05))
-  const key = new DirectionalLight('#fff0cf', 2.35)
+  world.add(new HemisphereLight('#fff5e8', '#706758', 1.65))
+  const key = new DirectionalLight('#fff3de', 1.9)
   key.position.set(-440, 570, 320)
   world.add(key)
-  const rim = new DirectionalLight('#8bd1ff', 1.55)
+  const rim = new DirectionalLight('#c4dcfb', 1.2)
   rim.position.set(510, 240, -600)
   world.add(rim)
   const spot = new SpotLight('#ffd28a', 125000, 640, .49, .73)
@@ -81,7 +86,17 @@ export function createAuditorium(canvas, seats, onAvailability) {
     return indexed
   }
   const up = new Vector3(0,1,0)
-  const sharedMaterials = new Set([cloth,welt,metal,trim])
+  const contactTile=document.createElement('canvas')
+  contactTile.width=contactTile.height=64
+  const contactPen=contactTile.getContext('2d')
+  const contactGradient=contactPen.createRadialGradient(32,32,0,32,32,32)
+  contactGradient.addColorStop(0,'#1b18159e')
+  contactGradient.addColorStop(.48,'#24211b64')
+  contactGradient.addColorStop(1,'#24211b00')
+  contactPen.fillStyle=contactGradient
+  contactPen.fillRect(0,0,64,64)
+  const contact=new MeshBasicMaterial({map:new CanvasTexture(contactTile),transparent:true,depthWrite:false})
+  const sharedMaterials = new Set([cloth,welt,metal,trim,contact])
   function buildSeating(seats) {
     const group = new Object3D()
     function part(geometry, material, offsets, colored = false) {
@@ -105,6 +120,7 @@ export function createAuditorium(canvas, seats, onAvailability) {
     part(rounded(2.4,16,2.6,1.1),metal,[[-14,8,-16],[14,8,-16],[-14,8,7],[14,8,7]])
     part(new BoxGeometry(31,3.2,4),metal,[[0,10,-17]])
     part(new BoxGeometry(3.2,1.5,3.2),metal,[[-14,1,-16],[14,1,-16],[-14,1,7],[14,1,7]])
+    part(new PlaneGeometry(42,48),contact,[[0,room.floor+1.2-seats[0].pos.y,-6,-Math.PI/2]])
 
     const numeralPlane = new PlaneGeometry(15.2,10.4)
     const columns = Math.max(...seats.map(seat=>seat.n))
@@ -143,20 +159,7 @@ export function createAuditorium(canvas, seats, onAvailability) {
   let seating = buildSeating(seats)
   world.add(seating.group)
 
-  const stageWood=new MeshStandardMaterial({color:'#683223',roughness:.54})
-  function box(x,y,z,material,px,py,pz,yaw=0){
-    const mesh=new Mesh(new BoxGeometry(x,y,z),material)
-    mesh.position.set(px,py,pz)
-    mesh.rotation.y=yaw
-    world.add(mesh)
-    return mesh
-  }
-  const stage=new Object3D()
-  world.add(stage)
-  stage.add(box(550,18,142,stageWood,0,-117,-333))
-  stage.add(box(551,2,143,new MeshStandardMaterial({color:'#4c2522',roughness:.7}),0,-107,-333))
-  const stageEdge=new MeshBasicMaterial({color:'#ffd48b'})
-  for(let i=-8;i<=8;i++)stage.add(box(3.5,3.5,2,stageEdge,i*29,-112,-261))
+  const stage=createStage(world)
 
   const particleTile=document.createElement('canvas')
   particleTile.width=particleTile.height=32
@@ -170,7 +173,7 @@ export function createAuditorium(canvas, seats, onAvailability) {
   const particleMap=new CanvasTexture(particleTile)
   // Center the cross on the stage. Keep the same model visible in the lobby and orbit.
   const cross=new Object3D()
-  cross.position.set(0,-107,-370)
+  cross.position.set(0,-106,-322)
   const profile=new Shape()
   const vertices=[[-4.5,0],[4.5,0],[4.5,36],[22,36],[22,45],[4.5,45],
     [4.5,63],[-4.5,63],[-4.5,45],[-22,45],[-22,36],[-4.5,36]]
@@ -237,7 +240,7 @@ export function createAuditorium(canvas, seats, onAvailability) {
 
   return {
     get available(){return available},
-    replaceSeats(nextSeats){
+    replaceSeats(nextSeats,rearWall){
       const next=buildSeating(nextSeats)
       const old=seating.group
       world.remove(old)
@@ -256,6 +259,8 @@ export function createAuditorium(canvas, seats, onAvailability) {
       seats=nextSeats
       appearance=''
       world.add(seating.group)
+      venue.resize(rearWall)
+      decorations.resize(rearWall)
     },
     resize(w,h){
       width=w
@@ -270,10 +275,12 @@ export function createAuditorium(canvas, seats, onAvailability) {
       seating.renderAudience(time,celebrating?selected:null,cheer,reduced,cue)
       renderGiftScene(selected,cue,1-returnProgress)
       const drawing=!!selected
-      lightRoom(time,reduced)
+      venue.light(drawing&&!closeup)
+      decorations.light(time,reduced)
+      stage.light(time,reduced)
       crossGlow.material.opacity=reduced?.62:.62+.11*Math.sin(time*1.7)
-      key.intensity=drawing&&!closeup?2.1:2.35
-      rim.intensity=drawing&&!closeup?1.87:1.55
+      key.intensity=drawing&&!closeup?1.6:1.9
+      rim.intensity=drawing&&!closeup?1.4:1.2
       spot.visible=drawing
       cloud.visible=drawing && time>0
       if(cloud.visible){

@@ -6,6 +6,8 @@ import {score,enable,fanfare,unlockSound} from './sound.js'
 import {decorate,snow} from './holiday.js'
 import {layoutSignature,loadLayout,loadWinners,saveWinners,sections} from './seat-layout.js'
 import {setupSeatLayoutEditor} from './seat-layout-editor.js'
+import {rearWallForRows,room} from './venue.js'
+import {screenArtwork,stageRigFront} from './stage.js'
 import {Vector3,PerspectiveCamera} from 'three'
 const $=s=>document.querySelector(s), scene=$('#scene'),backdrop=$('#backdrop'),fx=$('#fx'),ctx=scene.getContext('2d'),overlay=fx.getContext('2d'),dialog=$('#history-dialog')
 const layoutDialog=$('#seat-layout')
@@ -51,7 +53,8 @@ function idleLighting(context,t){
  }
  auditorium?.render(camera,history,null,-1,0,0,t,false,false,reduced.matches)
  lobbyEye.copy(camera.position)
- camera.getWorldDirection(lobbyAim).multiplyScalar(overviewDistance).add(camera.position)
+ lobbyAim.copy(moving?sweepAim:homeTarget)
+ if(!renderIn3D()){
  c.save();c.scale(W/1440,H/820)
  c.globalCompositeOperation='lighter'
  // Broad sweeps keep the stage moving without singling out a seat.
@@ -84,8 +87,9 @@ function idleLighting(context,t){
  sparkle(x,y,1+3*(.5+.5*Math.sin(i+t*2.6)),'#ffdf98')
  }
  c.globalAlpha=1;c.globalCompositeOperation='source-over'
- if(!renderIn3D())animateDecorations(c,t)
+ animateDecorations(c,t)
  c.restore()
+ }
  c.save();layout()
  c.globalCompositeOperation='lighter'
  for(const [section,{aisles}] of sectionsGeometry.entries()){
@@ -129,15 +133,29 @@ function stage(){
  for(let j=0;j<29;j++){let x=200+j*19,y=203-118*(x/735)**3;glow(x,y,9,'#ffc76f77');glow(x,y,2.7,'#fff4c9')}
  c.restore()}
  for(let i=0;i<400;i++){let x=rand()*1440,y=rand()*720;if(Math.abs(x-720)<200&&y<200)continue;let r=rand();c.globalAlpha=.2+rand()*.7;if(r>.95)sparkle(x,y,2+rand()*3,'#ffdb93');else{c.fillStyle='#ffdc98';c.fillRect(x,y,1+r,1+r)}}
- c.globalAlpha=1;animateDecorations=decorate(c)
+ c.globalAlpha=1
+ c.fillStyle='#111823';c.fillRect(500,110,440,78)
+ for(let x=504;x<940;x+=7){
+   c.fillStyle=x%2?'#1a2331':'#0c111a';c.fillRect(x,112,3,75)
+ }
+ c.drawImage(screenArtwork(),592,125,256,64)
+ for(const x of [530,878]){
+   c.fillStyle='#090f16';c.fillRect(x,133,32,41)
+   c.fillStyle='#1e2934';c.beginPath();c.arc(x+16,159,9,0,2*Math.PI);c.fill()
+ }
+ for(let i=0;i<14;i++){
+   c.strokeStyle=['#b9d1df','#8ab170','#d6af58','#b16180'][i%4];c.lineWidth=3
+   c.beginPath();c.arc(516+i*31.4,116,i%2?6:8,0,2*Math.PI);c.stroke()
+ }
+ animateDecorations=decorate(c)
  c.restore()
 }
 function stageFloor(){
  c.save();c.scale(W/1440,H/820)
  // Illuminated lip of the stage, above row A.
  const rim=Array.from({length:65},(_,i)=>[520+i*6.25,198+15*Math.sin(i*Math.PI/64)])
- path([...rim,...rim.slice().reverse().map(([x,y])=>[x,y+19])],grad(0,201,0,233,'#965024','#461c19','#210f11'),'#e9ad59',1.3)
- path([[555,183],[885,183],...rim.slice().reverse()],grad(0,183,0,214,'#74312a','#371517'),'#edbc6f',1.5)
+ path([...rim,...rim.slice().reverse().map(([x,y])=>[x,y+19])],grad(0,201,0,233,'#353c46','#171d26','#10141c'),'#626a72',1.3)
+ path([[555,183],[885,183],...rim.slice().reverse()],grad(0,183,0,214,'#343945','#282d37'),'#737b86',1.5)
  for(let i=2;i<64;i+=3){const [x,y]=rim[i];glow(x,y+8,8,'#ffbd4dbc');glow(x,y+8,3,'#fffacf')}
  if(!renderIn3D())text('S T A G E',720,198,14,'#ffe6ab')
  c.restore()
@@ -150,22 +168,45 @@ const camera=new PerspectiveCamera(32,1440/820,1,5000)
 const D=410/Math.tan(16*Math.PI/180)
 const homeTarget=new Vector3(),home=new Vector3()
 const lobbyEye=new Vector3(),lobbyAim=new Vector3(),sweepAim=new Vector3()
-let lobbyStartedAt,overviewDistance
+const hallOrbitTarget=new Vector3()
+const pitch=34
+let lobbyStartedAt,overviewDistance,rearWall,homeFov
+let hallCamera=false
 const up=new Vector3(0,1,0)
 const projectionPoint=new Vector3()
 function project(v){v.project(camera);return [720+720*v.x,410-410*v.y]}
-function positionSeats(){
- const pitch=34
- const innerX=(Math.max(...rows[1])-1)*pitch/2+99
- const extraRows=Math.max(0,Math.max(...rows.map(group=>group.length))-7)
- const outerX=innerX+(Math.max(...rows[0],...rows[2])-1)*pitch
+const innerSeatX=()=>(Math.max(...rows[1])-1)*pitch/2+99
+function fitCameraToLayout(){
+ const rowCount=Math.max(...rows.map(group=>group.length))
+ const extraRows=Math.max(0,rowCount-7)
+ rearWall=rearWallForRows(rowCount)
+ const outerX=innerSeatX()+(Math.max(...rows[0],...rows[2])-1)*pitch
  // Each extra row adds depth behind the stage, so pull back to keep both in view.
  overviewDistance=Math.max(D+extraRows*70,(outerX+20)*2.65)
- homeTarget.set(0,-92,extraRows*32.5)
- home.set(0,homeTarget.y+overviewDistance*.67,homeTarget.z-overviewDistance*Math.sqrt(1-.67**2))
+ if(hallCamera){
+   homeFov=51+Math.max(0,outerX-405)*.06
+   homeTarget.set(0,-19,-203)
+   home.set(0,48,150+extraRows*22)
+   hallOrbitTarget.set(0,-52,extraRows*24)
+ }else{
+   homeFov=32
+   homeTarget.set(0,-92,extraRows*32.5)
+   home.set(0,homeTarget.y+overviewDistance*.67,homeTarget.z-overviewDistance*Math.sqrt(1-.67**2))
+ }
  resetCamera()
  lobbyEye.copy(home)
  lobbyAim.copy(homeTarget)
+}
+function updateSeatAnchors(){
+ for(const seat of seats){
+   seat.center=seat.point(0,26,0)
+   seat.startPoint=seat.point(0,25,5)
+ }
+ order=[...seats].sort((a,b)=>a.center[1]-b.center[1])
+}
+function positionSeats(){
+ fitCameraToLayout()
+ const innerX=innerSeatX()
  const next=[]
  sectionsGeometry=rows.map((group,s)=>{
    const aisles=group.map((n,r)=>{
@@ -176,7 +217,7 @@ function positionSeats(){
        const y=-125,z=(r-3)*65
        const point=(u,v,w)=>project(projectionPoint.set(x+u,y+v,z+w))
        const seat={s,r,j,n,id:next.length,label:`${names[s]} · Row ${r+1} · Seat ${j+1}`,
-         pos:new Vector3(x,y,z),yaw:0,point,aisle:point,center:point(0,26,0),startPoint:point(0,25,5)}
+         pos:new Vector3(x,y,z),yaw:0,point,aisle:point}
        next.push(seat)
        chairs.push(seat)
      }
@@ -187,7 +228,7 @@ function positionSeats(){
    return {aisles,corners}
  })
  seats=next
- order=[...seats].sort((a,b)=>a.center[1]-b.center[1])
+ updateSeatAnchors()
  history=loadWinners(rows,seats.length)
 }
 positionSeats()
@@ -287,13 +328,19 @@ function paint(){
  auditorium?.render(camera,history,null,-1)
  refreshStill?.()
 }
-const auditorium=createAuditorium($('#auditorium'),seats,()=>{
- backdrop.hidden=auditorium.available
+const auditorium=createAuditorium($('#auditorium'),seats,rearWall,()=>{
+ hallCamera=auditorium.available
+ backdrop.hidden=hallCamera
+ fitCameraToLayout()
+ updateSeatAnchors()
  if(mode==='idle')paint()
  if(mode==='win')redrawWinner?.()
 })
-const renderIn3D=()=>auditorium?.available
-backdrop.hidden=!!renderIn3D()
+hallCamera=!!auditorium?.available
+const renderIn3D=()=>hallCamera
+backdrop.hidden=hallCamera
+fitCameraToLayout()
+updateSeatAnchors()
 const gameArea=$('main')
 function size(){
  const bounds=gameArea.getBoundingClientRect()
@@ -360,7 +407,6 @@ function draw(i){
  score(sound,duration/1000,lockTime/1000)
  const start=performance.now()
  stamp=start+duration-zoomLength
- $('main').classList.remove('lobby-arrival')
  $('main').classList.add('drawing','suspense')
  let highlighted, nextHighlight=0, revealOrigin
  const center=list.reduce((sum,seat)=>sum.add(seat.pos),new Vector3()).divideScalar(list.length)
@@ -378,6 +424,7 @@ function draw(i){
  revealOrigin={
    eye:camera.position.clone(),
    target,
+   fov:camera.fov,
    anchor:win.point(0,25,facing(win)<8?5:12)
  }
  const due=elapsed>=nextHighlight
@@ -408,9 +455,10 @@ function orbit(elapsed,focus){
  const ramp=.12
  const travel=progress<ramp?progress**2/(2*ramp):
  progress>1-ramp?1-ramp-(1-progress)**2/(2*ramp):progress-ramp/2
- const yaw=Math.PI+2*Math.PI*travel/(1-ramp)
+ const yaw=(hallCamera?0:Math.PI)+2*Math.PI*travel/(1-ramp)
  const edge=Math.min(1,progress/ramp)
  const amount=edge*edge*(3-2*edge)
+ if(hallCamera)return orbitInsideHall(yaw,amount,elapsed,focus)
  const target=homeTarget.clone().lerp(focus,amount)
  const pitch=Math.asin(.67)+amount*(.09-.145*Math.cos(2*yaw))
  // Pull back slightly so more foreground seats stay in frame during the orbit.
@@ -421,6 +469,30 @@ function orbit(elapsed,focus){
  camera.position.lerp(lobbyEye,blend*blend)
  target.lerp(lobbyAim,blend*blend)
  }
+ camera.lookAt(target)
+ camera.updateMatrixWorld()
+ return target
+}
+function orbitInsideHall(yaw,amount,elapsed,focus){
+ const target=hallOrbitTarget.clone().lerp(focus,amount*.38)
+ target.y=-59+7*Math.cos(yaw)
+ const xDirection=Math.sin(yaw),zDirection=Math.cos(yaw)
+ // Keep the orbit in front of the hanging stage fixtures and inside the side walls.
+ const side=room.halfWidth-47
+ const nearStage=stageRigFront+38
+ const nearRear=rearWall-49
+ const radius=(nearRear-nearStage)/2
+ const centerZ=(nearRear+nearStage)/2
+ const x=target.x/side,z=(target.z-centerZ)/radius
+ const dx=xDirection/side,dz=zDirection/radius
+ const a=dx*dx+dz*dz,b=x*dx+z*dz
+ const distance=(-b+Math.sqrt(b*b-a*(x*x+z*z-1)))/a
+ camera.position.set(target.x+distance*xDirection,56+13*Math.sin(yaw)**2,target.z+distance*zDirection)
+ const blend=reduced.matches?1:Math.max(0,1-elapsed/1150)**2
+ camera.position.lerp(lobbyEye,blend)
+ target.lerp(lobbyAim,blend)
+ const orbitFov=Math.max(64,homeFov)+amount*6
+ setCameraFov(orbitFov+(homeFov-orbitFov)*blend)
  camera.lookAt(target)
  camera.updateMatrixWorld()
  return target
@@ -511,7 +583,8 @@ function fly(ms,lit,zoom=0,returnProgress=0,originAnchor=lit.startPoint){
 function spotlight(seat,zoom,flightTime){
  const anchor=seat.point(0,25,facing(seat)<8?5:12)
  const [x,y]=anchor
- const k=D/-projectionPoint.copy(seat.pos).applyMatrix4(camera.matrixWorldInverse).z
+ const focalLength=410/Math.tan(camera.fov*Math.PI/360)
+ const k=focalLength/-projectionPoint.copy(seat.pos).applyMatrix4(camera.matrixWorldInverse).z
  const elapsed=Math.max(0,flightTime-lockTime/1000)
  const scale=1+(.35+(reduced.matches?0:.12*Math.exp(-10*(flightTime%.4))))*(1-zoom)
  const radius=k*scale
@@ -588,16 +661,21 @@ function spotlight(seat,zoom,flightTime){
  }
 }
 function resetCamera(){
+ setCameraFov(homeFov)
  camera.position.copy(home)
  camera.lookAt(homeTarget)
  camera.updateMatrixWorld()
 }
+function setCameraFov(fov){
+ if(camera.fov===fov)return
+ camera.fov=fov
+ camera.updateProjectionMatrix()
+}
 function positionLobbyCamera(time){
- const angle=Math.sin(time*.37)*.20
- const radius=homeTarget.z-home.z
- camera.position.set(radius*Math.sin(angle),home.y+13*Math.sin(time*.74),homeTarget.z-radius*Math.cos(angle))
+ const sway=Math.sin(time*.37)
+ camera.position.set(home.x+68*sway,home.y+5*Math.sin(time*.74),home.z+14*sway*sway)
  sweepAim.copy(homeTarget)
- sweepAim.x=18*Math.sin(time*.37)
+ sweepAim.x=22*sway
  camera.lookAt(sweepAim)
  camera.updateMatrixWorld()
 }
@@ -614,6 +692,11 @@ function moveCamera(a,t,drift,origin){
  const distance=initial.length()*Math.pow(247/initial.length(),t)
  const offset=new Vector3(Math.sin(angle)*Math.cos(pitch),Math.sin(pitch),Math.cos(angle)*Math.cos(pitch)).multiplyScalar(distance)
  camera.position.copy(aim).add(offset)
+ if(hallCamera){
+   const side=room.halfWidth-21
+   camera.position.clamp(new Vector3(-side,room.floor+28,stageRigFront+18),new Vector3(side,room.ceiling-16,rearWall-23))
+   setCameraFov((origin?.fov??homeFov)*(1-t)+32*t)
+ }
  camera.lookAt((origin?.target??homeTarget).clone().lerp(aim,1-(1-t)**3))
  camera.updateMatrixWorld()
 }
@@ -703,7 +786,6 @@ function finishReturn(){
  lobbyAim.copy(homeTarget)
  mode='idle'
  $('main').classList.remove('reveal','returning')
- if(!reduced.matches)$('main').classList.add('lobby-arrival')
  paint()
  refresh()
 }
@@ -783,7 +865,7 @@ setupSeatLayoutEditor({
    if(layoutSignature(next)===layoutSignature(rows))return
    rows=next
    positionSeats()
-   auditorium?.replaceSeats(seats)
+   auditorium?.replaceSeats(seats,rearWall)
    lobbyStartedAt=undefined
    paint()
    refresh()
