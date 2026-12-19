@@ -4,19 +4,34 @@ import {wash,fountains} from './show.js'
 import {upholstery} from './upholstery.js'
 import {score,enable,fanfare,unlockSound} from './sound.js'
 import {decorate,snow} from './holiday.js'
+import {layoutSignature,loadLayout,loadWinners,saveWinners,sections} from './seat-layout.js'
+import {setupSeatLayoutEditor} from './seat-layout-editor.js'
 import {Vector3,PerspectiveCamera} from 'three'
 const $=s=>document.querySelector(s), scene=$('#scene'),backdrop=$('#backdrop'),fx=$('#fx'),ctx=scene.getContext('2d'),overlay=fx.getContext('2d'),dialog=$('#history-dialog')
-const names=['Left','Center','Right','All seats'],colors=['#51edb6','#ff7680','#8acfff','#ffda87']
-// From the stage, front to back. Excludes the spare chairs stacked against the rear wall.
-const seats=[],rows=[[6,6,6,6,6,7,7],[7,7,7,7,7,7,7],[6,6,6,6,6,6,6]]
-const historyKey='starseat.photo-layout.v1'
-rows.forEach((group,s)=>group.forEach((n,r)=>{for(let j=0;j<n;j++) seats.push({s,r,j,n,id:seats.length,label:names[s]+' · Row '+(r+1)+' · Seat '+(j+1)})}))
-let W,H,dpr,c,mode='idle',active=null,history=[],sound=true,frame,stamp
-try{history=JSON.parse(localStorage.getItem(historyKey)||'[]').filter(i=>seats[i])}catch{}
-const store=()=>{try{localStorage.setItem(historyKey,JSON.stringify(history))}catch{}}
+const layoutDialog=$('#seat-layout')
+const names=[...sections,'All seats'],colors=['#51edb6','#ff7680','#8acfff','#ffda87']
+let rows=loadLayout(),seats,order,sectionsGeometry,history
+let W,H,dpr,c,mode='idle',active=null,sound=true,frame,stamp
+const store=()=>saveWinners(rows,history)
 function grad(x,y,u,v,...cols){let g=c.createLinearGradient(x,y,u,v);cols.forEach((col,i)=>g.addColorStop(i/(cols.length-1),col));return g}
 function path(points,fill,stroke,width=1){c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));if(fill){c.closePath();c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}}
-function glow(x,y,r,col,ratio=1){c.save();c.translate(x,y);c.scale(1,ratio);let g=c.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,col);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(-r,-r,2*r,2*r);c.restore()}
+const glows=new Map()
+function glow(x,y,r,col,ratio=1){
+ if(r<=0)return
+ let tile=glows.get(col)
+ if(!tile){
+   tile=document.createElement('canvas')
+   tile.width=tile.height=128
+   const pen=tile.getContext('2d')
+   const gradient=pen.createRadialGradient(64,64,0,64,64,64)
+   gradient.addColorStop(0,col)
+   gradient.addColorStop(1,'transparent')
+   pen.fillStyle=gradient
+   pen.fillRect(0,0,tile.width,tile.height)
+   glows.set(col,tile)
+ }
+ c.drawImage(tile,x-r,y-r*ratio,2*r,2*r*ratio)
+}
 function text(t,x,y,size,col,weight=700,font='system-ui'){c.fillStyle=col;c.font=weight+' '+size+'px '+font;c.textAlign='center';c.textBaseline='middle';c.fillText(t,x,y)}
 function sparkle(x,y,r,col){path([[x-r,y],[x-r*.16,y-r*.16],[x,y-r*1.35],[x+r*.16,y-r*.16],[x+r,y],[x+r*.16,y+r*.16],[x,y+r*1.35],[x-r*.16,y+r*.16]],col)}
 let animateDecorations,refreshStill
@@ -36,7 +51,7 @@ function idleLighting(context,t){
  }
  auditorium?.render(camera,history,null,-1,0,0,t,false,false,reduced.matches)
  lobbyEye.copy(camera.position)
- camera.getWorldDirection(lobbyAim).multiplyScalar(D).add(camera.position)
+ camera.getWorldDirection(lobbyAim).multiplyScalar(overviewDistance).add(camera.position)
  c.save();c.scale(W/1440,H/820)
  c.globalCompositeOperation='lighter'
  // Broad sweeps keep the stage moving without singling out a seat.
@@ -73,27 +88,31 @@ function idleLighting(context,t){
  c.restore()
  c.save();layout()
  c.globalCompositeOperation='lighter'
- for(const {chairs,section,row} of aisleLights){
+ for(const [section,{aisles}] of sectionsGeometry.entries()){
+ for(const [row,chairs] of aisles.entries()){
  const points=chairs.map(seat=>seat.aisle(0,0,28))
  const col=colors[section]
  const phase=(t*.21+row*.08+section*.18)%1
  const u=.5-.5*Math.cos(phase*2*Math.PI)
+ c.globalAlpha=.58
+ if(points.length===1){
+   glow(...points[0],12+6*u,col+'99',.5)
+   continue
+ }
  const position=u=>{
  const i=u*(points.length-1),j=Math.min(points.length-2,Math.floor(i))
  return points[j].map((v,k)=>v+(i-j)*(points[j+1][k]-v))
  }
  const a=position(Math.max(0,u-.18)),b=position(u),d=position(Math.min(1,u+.18))
  const trail=grad(...a,...d,col+'00',col,col+'00')
- c.globalAlpha=.58
  path([a,b,d],null,trail,1.8)
  glow(...b,16,col+'99',.5)
-
+ }
  }
  c.restore()
  resetCamera()
  return true
 }
-const aisleLights=[]
 function stage(){
  let seed=305,rand=()=>((seed=seed*16807%2147483647)/2147483647)
  c.save();c.scale(W/1440,H/820)
@@ -129,27 +148,49 @@ const palette=[
  ['#76788a','#44485c','#282d40','#171a2a','#0b0e18']]
 const camera=new PerspectiveCamera(32,1440/820,1,5000)
 const D=410/Math.tan(16*Math.PI/180)
-const homeTarget=new Vector3(0,-92,0)
-camera.position.set(0,homeTarget.y+D*.67,-D*Math.sqrt(1-.67**2))
-camera.lookAt(homeTarget);camera.updateMatrixWorld()
+const homeTarget=new Vector3(),home=new Vector3()
+const lobbyEye=new Vector3(),lobbyAim=new Vector3(),sweepAim=new Vector3()
+let lobbyStartedAt,overviewDistance
 const up=new Vector3(0,1,0)
+const projectionPoint=new Vector3()
 function project(v){v.project(camera);return [720+720*v.x,410-410*v.y]}
-function place(a){
- const {s,r,j,n}=a
+function positionSeats(){
  const pitch=34
- // The two side sections line up along the aisles. Extra chairs go toward the wall.
- const column=(s===0?n-3.5:s===1?3:2.5)-j
- const x=(1-s)*286+column*pitch
- const y=-125,z=(r-3)*65
- a.pos=new Vector3(x,y,z)
- a.yaw=0
- a.point=(u,v,w)=>project(new Vector3(x+u,y+v,z+w))
- a.aisle=a.point
- a.center=a.point(0,26,0)
- a.startPoint=a.point(0,25,5)
+ const innerX=(Math.max(...rows[1])-1)*pitch/2+99
+ const extraRows=Math.max(0,Math.max(...rows.map(group=>group.length))-7)
+ const outerX=innerX+(Math.max(...rows[0],...rows[2])-1)*pitch
+ // Each extra row adds depth behind the stage, so pull back to keep both in view.
+ overviewDistance=Math.max(D+extraRows*70,(outerX+20)*2.65)
+ homeTarget.set(0,-92,extraRows*32.5)
+ home.set(0,homeTarget.y+overviewDistance*.67,homeTarget.z-overviewDistance*Math.sqrt(1-.67**2))
+ resetCamera()
+ lobbyEye.copy(home)
+ lobbyAim.copy(homeTarget)
+ const next=[]
+ sectionsGeometry=rows.map((group,s)=>{
+   const aisles=group.map((n,r)=>{
+     const chairs=[]
+     for(let j=0;j<n;j++){
+       // Side sections keep straight aisles. Each center row stays centered.
+       const x=s===0?innerX+(n-1-j)*pitch:s===1?((n-1)/2-j)*pitch:-innerX-j*pitch
+       const y=-125,z=(r-3)*65
+       const point=(u,v,w)=>project(projectionPoint.set(x+u,y+v,z+w))
+       const seat={s,r,j,n,id:next.length,label:`${names[s]} · Row ${r+1} · Seat ${j+1}`,
+         pos:new Vector3(x,y,z),yaw:0,point,aisle:point,center:point(0,26,0),startPoint:point(0,25,5)}
+       next.push(seat)
+       chairs.push(seat)
+     }
+     return chairs
+   })
+   const {front,back,left,right}=sectionBounds(aisles.flat())
+   const corners=[[left,front],[right,front],[right,back],[left,back]]
+   return {aisles,corners}
+ })
+ seats=next
+ order=[...seats].sort((a,b)=>a.center[1]-b.center[1])
+ history=loadWinners(rows,seats.length)
 }
-seats.forEach(place)
-const order=[...seats].sort((a,b)=>a.center[1]-b.center[1])
+positionSeats()
 function facing(a){
  return (camera.position.x-a.pos.x)*Math.sin(a.yaw)+(camera.position.z-a.pos.z)*Math.cos(a.yaw)
 }
@@ -220,22 +261,15 @@ function sectionBounds(group){
    front:group[0].pos.z-25,back:group.at(-1).pos.z+25}
 }
 function paint(){
- aisleLights.length=0
  c=ctx;c.clearRect(0,0,W,H);if(!renderIn3D())stageFloor();c.save();layout()
- for(let i=0;i<3;i++){
- const col=colors[i],group=seats.filter(a=>a.s===i)
- const {front,back,left,right}=sectionBounds(group)
- let points=[[left,front],[right,front],[right,back],[left,back]].map(([x,z])=>project(new Vector3(x,-124,z)))
+ for(const [i,{aisles,corners}] of sectionsGeometry.entries()){
+ const col=colors[i]
+ const points=corners.map(([x,z])=>project(projectionPoint.set(x,-124,z)))
  let x=[217,720,1223][i]
  glow(x,485,i===1?490:300,col+'28',.83)
  path(points.map(([a,b])=>[a,b+9]),'#090c1d',col+'55',2)
  path(points,grad(0,220,0,680,'#131732','#080b20'),col+'99',1.6)
- for(let r=0;r<rows[i].length;r++){
- let row=group.filter(a=>a.r===r)
- let edge=row.map(a=>a.aisle(0,0,28))
- aisleLights.push({chairs:row,section:i,row:r})
- path(edge,null,col+'55',1.6)
- }
+ for(const row of aisles)path(row.map(a=>a.aisle(0,0,28)),null,col+'55',1.6)
  }
  if(!renderIn3D())for(let a of order)chair(a,history.includes(a.id)?4:a.s)
  c.restore()
@@ -289,14 +323,16 @@ const soundControl=$('#sound-control')
 const fullscreenControl=$('#fullscreen-control')
 const historyControl=$('#history-control')
 const resetControl=$('#reset-control')
+const layoutControl=$('#seat-layout-control')
 function updateControls(){
  const idle=mode==='idle'
- drawControls.forEach((button,i)=>{button.disabled=!idle||dialog.open||!pool(i).length})
+ drawControls.forEach((button,i)=>{button.disabled=!idle||dialog.open||layoutDialog.open||!pool(i).length})
  lobbyControl.disabled=mode!=='win'
- historyControl.disabled=!idle
+ historyControl.disabled=!idle||layoutDialog.open
  historyControl.setAttribute('aria-expanded',String(dialog.open))
  historyControl.querySelector('span').textContent=dialog.open?'Close history':'History'
- resetControl.disabled=!idle||!history.length
+ resetControl.disabled=!idle||layoutDialog.open||!history.length
+ layoutControl.disabled=!idle||dialog.open
  resetControl.querySelector('span').textContent=resetPending?'Confirm reset':'Reset'
  soundControl.setAttribute('aria-pressed',String(sound))
  soundControl.querySelector('span').textContent=sound?'Sound on':'Sound off'
@@ -317,7 +353,7 @@ function pick(n){
 }
 const duration=20000,zoomLength=4400,lockTime=duration-zoomLength
 function draw(i){
- if(mode!=='idle'||dialog.open)return
+ if(mode!=='idle'||dialog.open||layoutDialog.open)return
  const list=pool(i);if(!list.length)return
  active=i;mode='spin';refresh()
  const win=list[pick(list.length)]
@@ -338,18 +374,22 @@ function draw(i){
  return
  }
  if(!reduced.matches||elapsed>=nextHighlight){
- const view=orbit(elapsed,list,focus)
- const visible=view.visible
+ const target=orbit(elapsed,focus)
  revealOrigin={
    eye:camera.position.clone(),
-   target:view.target,
+   target,
    anchor:win.point(0,25,facing(win)<8?5:12)
  }
- if(elapsed>=nextHighlight||!visible.includes(highlighted)){
- const candidates=visible.filter(seat=>seat!==highlighted)
- const pool=candidates.length?candidates:visible
- highlighted=pool[pick(pool.length)]
- nextHighlight=elapsed+(reduced.matches?1000:elapsed<8000?250:elapsed<14000?160:300)
+ const due=elapsed>=nextHighlight
+ if(due||!seatInView(highlighted)){
+   const visible=list.filter(seatInView)
+   if(due||visible.length){
+     const inFrame=visible.length?visible:list
+     const candidates=inFrame.filter(seat=>seat!==highlighted)
+     const pool=candidates.length?candidates:inFrame
+     highlighted=pool[pick(pool.length)]
+     nextHighlight=elapsed+(reduced.matches?1000:elapsed<8000?250:elapsed<14000?160:300)
+   }
  }
  fly(elapsed,highlighted)
  }
@@ -358,7 +398,12 @@ function draw(i){
  frame=requestAnimationFrame(tick)
 }
 
-function orbit(elapsed,list,focus){
+function seatInView(seat){
+ if(!seat)return false
+ const [x,y]=seat.point(0,26,0)
+ return Math.abs(x-720)<540&&y>155&&y<625
+}
+function orbit(elapsed,focus){
  const progress=reduced.matches?0:Math.min(1,elapsed/lockTime)
  const ramp=.12
  const travel=progress<ramp?progress**2/(2*ramp):
@@ -369,7 +414,7 @@ function orbit(elapsed,list,focus){
  const target=homeTarget.clone().lerp(focus,amount)
  const pitch=Math.asin(.67)+amount*(.09-.145*Math.cos(2*yaw))
  // Pull back slightly so more foreground seats stay in frame during the orbit.
- const distance=D-amount*(active===3?145:active===1?285:355)
+ const distance=overviewDistance-amount*(active===3?145:active===1?285:355)
  camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(target)
  if(!reduced.matches){
  const blend=1-Math.min(1,elapsed/1150)
@@ -378,11 +423,7 @@ function orbit(elapsed,list,focus){
  }
  camera.lookAt(target)
  camera.updateMatrixWorld()
- const visible=list.filter(seat=>{
- const [x,y]=seat.point(0,26,0)
- return Math.abs(x-720)<540&&y>155&&y<625
- })
- return {visible:visible.length?visible:list,target}
+ return target
 }
 // Cache the upholstery and numerals once. Project each panel onto the
 // chair's local axes so perspective still changes throughout the flight.
@@ -413,18 +454,14 @@ function fly(ms,lit,zoom=0,returnProgress=0,originAnchor=lit.startPoint){
  c.globalAlpha=Math.max(0,1-zoom*1.8)
  if(zoom<.55){
  for(let j=0;j<100;j++){
- const [x,y]=project(new Vector3(j*137%2000-1000,420-(j*79+t*32)%670,j*97%980-620))
+ const [x,y]=project(projectionPoint.set(j*137%2000-1000,420-(j*79+t*32)%670,j*97%980-620))
  glow(x,y,3+j%5,'#ffda8766')
  if(j%4===0)sparkle(x,y,3,'#fff3c5')
  }
- for(let s=0;s<3;s++){
+ for(const [s,{aisles,corners}] of sectionsGeometry.entries()){
  const color=colors[s]
- const group=seats.filter(a=>a.s===s)
- const {front,back,left,right}=sectionBounds(group)
- const boundary=[[left,front],[right,front],[right,back],[left,back]].map(([x,z])=>project(new Vector3(x,-124,z)))
- if(!renderIn3D())path(boundary,'#071c24',color+'77',2)
- for(let r=0;r<rows[s].length;r++){
- const row=group.filter(a=>a.r===r)
+ if(!renderIn3D())path(corners.map(([x,z])=>project(projectionPoint.set(x,-124,z))),'#071c24',color+'77',2)
+ for(const [r,row] of aisles.entries()){
  const start=row[0].aisle(-20,0,26),end=row.at(-1).aisle(20,0,26)
  path([start,end],null,color+'66',2)
  if((s===active||active===3)&&!reduced.matches){
@@ -440,7 +477,7 @@ function fly(ms,lit,zoom=0,returnProgress=0,originAnchor=lit.startPoint){
  c.globalAlpha=1
  if(renderIn3D())auditorium.render(camera,history,lit,active,dx,dy,t,zoom>.65,(mode==='win'||mode==='returning'),reduced.matches,returnProgress)
  else {
- const ordered=seats.map(a=>({a,depth:-a.pos.clone().applyMatrix4(camera.matrixWorldInverse).z})).sort((a,b)=>b.depth-a.depth)
+ const ordered=seats.map(a=>({a,depth:-projectionPoint.copy(a.pos).applyMatrix4(camera.matrixWorldInverse).z})).sort((a,b)=>b.depth-a.depth)
  for(const {a,depth} of ordered){
  if(a===lit||depth<75)continue
  const [x,y]=a.point(0,26,0)
@@ -474,7 +511,7 @@ function fly(ms,lit,zoom=0,returnProgress=0,originAnchor=lit.startPoint){
 function spotlight(seat,zoom,flightTime){
  const anchor=seat.point(0,25,facing(seat)<8?5:12)
  const [x,y]=anchor
- const k=D/-seat.pos.clone().applyMatrix4(camera.matrixWorldInverse).z
+ const k=D/-projectionPoint.copy(seat.pos).applyMatrix4(camera.matrixWorldInverse).z
  const elapsed=Math.max(0,flightTime-lockTime/1000)
  const scale=1+(.35+(reduced.matches?0:.12*Math.exp(-10*(flightTime%.4))))*(1-zoom)
  const radius=k*scale
@@ -550,11 +587,6 @@ function spotlight(seat,zoom,flightTime){
  sparkle(x+Math.cos(angle)*r,y+Math.sin(angle)*r,(2+j%3)*k*(1-.54*zoom),'#fff4bc')
  }
 }
-const home=camera.position.clone()
-const lobbyEye=home.clone()
-const lobbyAim=homeTarget.clone()
-const sweepAim=new Vector3()
-let lobbyStartedAt
 function resetCamera(){
  camera.position.copy(home)
  camera.lookAt(homeTarget)
@@ -562,8 +594,8 @@ function resetCamera(){
 }
 function positionLobbyCamera(time){
  const angle=Math.sin(time*.37)*.20
- const radius=-home.z
- camera.position.set(radius*Math.sin(angle),home.y+13*Math.sin(time*.74),-radius*Math.cos(angle))
+ const radius=homeTarget.z-home.z
+ camera.position.set(radius*Math.sin(angle),home.y+13*Math.sin(time*.74),homeTarget.z-radius*Math.cos(angle))
  sweepAim.copy(homeTarget)
  sweepAim.x=18*Math.sin(time*.37)
  camera.lookAt(sweepAim)
@@ -743,8 +775,22 @@ soundControl.addEventListener('click',toggleSound)
 fullscreenControl.addEventListener('click',toggleFullscreen)
 historyControl.addEventListener('click',toggleHistory)
 resetControl.addEventListener('click',()=>resetPending?clearHistory():requestReset())
+setupSeatLayoutEditor({
+ getLayout:()=>rows,
+ isIdle:()=>mode==='idle'&&!dialog.open,
+ onChange:updateControls,
+ applyLayout(next){
+   if(layoutSignature(next)===layoutSignature(rows))return
+   rows=next
+   positionSeats()
+   auditorium?.replaceSeats(seats)
+   lobbyStartedAt=undefined
+   paint()
+   refresh()
+ }
+})
 window.addEventListener('keydown',event=>{
- if($('#phone-pairing').open)return
+ if($('#phone-pairing').open||layoutDialog.open)return
  if(dialog.open&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
  if(event.key==='Escape'){
  event.preventDefault()
@@ -776,13 +822,14 @@ const remoteControls=[...drawControls,lobbyControl,soundControl,fullscreenContro
 function phoneState(){
  const controls=Object.fromEntries(remoteControls.map((button,index)=>[
  String(index+1),{label:button.querySelector('span')?.textContent||button.childNodes[0].textContent.trim(),
- enabled:!button.disabled}
+ enabled:!button.disabled&&!layoutDialog.open}
  ]))
  controls.cancel={label:'Cancel reset',enabled:resetPending}
  return {controls,status:mode==='returning'?'Returning to the lobby…':$('#status').textContent,
- historyOpen:dialog.open,winners:dialog.open?history.slice(-135).reverse().map(id=>seats[id].label):[]}
+ historyOpen:dialog.open,winners:dialog.open?history.map(id=>seats[id].label).reverse():[]}
 }
 function runPhoneAction(action){
+ if(layoutDialog.open)return 'Close Seat layout on the display first.'
  if(action==='cancel'){
  if(resetPending)showResetPrompt(false)
  return ''

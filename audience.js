@@ -1,6 +1,6 @@
 import {bendArm} from './arm-pose.js'
 import {
-  CapsuleGeometry, Color, InstancedMesh, MeshStandardMaterial, Object3D,
+  CapsuleGeometry, Color, DynamicDrawUsage, InstancedMesh, MeshStandardMaterial, Object3D,
   QuadraticBezierCurve3, SphereGeometry, TubeGeometry, Vector3
 } from 'three'
 
@@ -12,18 +12,21 @@ const hairColors=['#251b18','#583524','#2e2220','#8a5d40','#17181d','#424147']
 
 export function createAudience(world,seats){
   const material=new MeshStandardMaterial({roughness:.86})
-  const sphere=new SphereGeometry(1,12,8)
-  const capsule=new CapsuleGeometry(.5,1,4,8)
+  const sphere=new SphereGeometry(1,10,7)
+  const capsule=new CapsuleGeometry(.5,1,3,6)
   const count=seats.length
   const transform=new Object3D()
   const point=new Vector3()
   const direction=new Vector3()
   const up=new Vector3(0,1,0)
+  const parts=[]
 
   function batch(geometry,perPerson){
     const mesh=new InstancedMesh(geometry,material,count*perPerson)
     mesh.frustumCulled=false
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     world.add(mesh)
+    parts.push({mesh,perPerson})
     return mesh
   }
 
@@ -42,7 +45,6 @@ export function createAudience(world,seats){
   const hands=batch(sphere,2)
   const legs=batch(capsule,4)
   const shoes=batch(sphere,2)
-  const meshes=[torso,hips,head,hair,nose,eyes,smile,sleeves,forearms,hands,legs,shoes]
   const people=seats.map(seat=>{
     const i=seat.id
     const pick=(palette,seed)=>new Color(palette[Math.floor(Math.abs(Math.sin(seed)*13971.58)%1*palette.length)])
@@ -68,8 +70,6 @@ export function createAudience(world,seats){
     return {seat,sine:Math.sin(seat.yaw),cosine:Math.cos(seat.yaw),
       build:.86+.24*Math.abs(Math.sin(i*3.43+2)),phase:i*2.39996}
   })
-  let lastWinner=null,lastTime=-1,lastCheer=-1
-
   function local(person,x,y,z,target){
     const {seat,sine,cosine}=person
     return target.set(seat.pos.x+x*cosine+z*sine,seat.pos.y+y,seat.pos.z-x*sine+z*cosine)
@@ -161,12 +161,43 @@ export function createAudience(world,seats){
     }
   }
 
+  // Every seated pose starts with fully populated instance buffers. For most
+  // people, breathing only changes the vertical translation of the face.
+  for(const person of people)pose(person,null,0,0,true,null)
+  const faces=[head,hair,nose,eyes,smile]
+  const breathingParts=parts.filter(({mesh})=>faces.includes(mesh)).map(({mesh,perPerson})=>{
+    const matrix=mesh.instanceMatrix
+    const restY=Float32Array.from({length:mesh.count},(_,i)=>matrix.array[i*16+13])
+    return {matrix,perPerson,restY}
+  })
+  const bodyParts=parts.filter(({mesh})=>!faces.includes(mesh))
+  const breath=new Float32Array(count)
+  let lastWinner=null,lastTime=-1,lastCheer=-1,lastReduced,celebrants=[]
+
+  function updateBody(person,winner,time,cheer,reduced,cue){
+    pose(person,winner,time,cheer,reduced,cue)
+    for(const {mesh,perPerson} of bodyParts){
+      const size=perPerson*16
+      mesh.instanceMatrix.addUpdateRange(person.seat.id*size,size)
+      mesh.instanceMatrix.needsUpdate=true
+    }
+  }
+
   return function renderAudience(time,winner,cheer,reduced,cue){
-    if(lastWinner===winner&&time===lastTime&&cheer===lastCheer)return
-    lastWinner=winner
+    if(lastWinner===winner&&time===lastTime&&cheer===lastCheer&&reduced===lastReduced)return
+    if(lastWinner!==winner){
+      for(const person of celebrants)updateBody(person,null,0,0,true,null)
+      celebrants=winner?people.filter(({seat})=>seat.s===winner.s&&seat.pos.distanceToSquared(winner.pos)<24500):[]
+      lastWinner=winner
+    }
     lastTime=time
     lastCheer=cheer
-    for(const person of people)pose(person,winner,time,cheer,reduced,cue)
-    for(const mesh of meshes)mesh.instanceMatrix.needsUpdate=true
+    lastReduced=reduced
+    for(const {seat,phase} of people)breath[seat.id]=reduced?0:.62*Math.sin(time*1.7+phase)
+    for(const {matrix,perPerson,restY} of breathingParts){
+      for(let i=0;i<restY.length;i++)matrix.array[i*16+13]=restY[i]+breath[Math.floor(i/perPerson)]
+      matrix.needsUpdate=true
+    }
+    for(const person of celebrants)updateBody(person,winner,time,cheer,reduced,cue)
   }
 }

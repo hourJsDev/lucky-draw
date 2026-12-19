@@ -35,7 +35,7 @@
       .controls {
         height: var(--control-height);
         display: grid;
-        grid-template-columns: repeat(10, minmax(0, 1fr));
+        grid-template-columns: repeat(11, minmax(0, 1fr));
         gap: 6px;
         padding: 10px;
         background: #0e1920;
@@ -76,7 +76,7 @@
       .controls kbd { display: block; margin-top: 3px; font: 10px/1.1 system-ui; opacity: .7; }
       @media (max-width: 880px), (max-height: 426px) {
         body { --control-height: 100px; }
-        .controls { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px; }
+        .controls { grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 6px; }
         .controls button { font-size: 12px; }
       }
       @media (max-width: 530px) {
@@ -173,6 +173,54 @@
       dialog::backdrop {
         background: #030416bd;
         backdrop-filter: blur(7px);
+      }
+      #seat-layout {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        width: min(830px, calc(100vw - 24px));
+        max-height: calc(100dvh - 32px);
+        overflow: auto;
+        padding: clamp(16px, 3vw, 28px);
+        background: #102227;
+        border-color: #c1e8d54d;
+      }
+      #seat-layout h2 { margin-bottom: 6px; }
+      #seat-layout p { margin: 0 0 16px; color: #cce0db; }
+      .seat-layout-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+      #seat-layout fieldset {
+        min-width: 0;
+        margin: 0;
+        padding: 10px 12px 12px;
+        border: 1px solid #b4dfcc44;
+        border-radius: 12px;
+      }
+      #seat-layout legend { padding: 0 5px; color: #f6d092; font-weight: 700; }
+      .seat-layout-dimensions { display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px; }
+      #seat-layout label { color: #e2eee9; font-size: 13px; }
+      #seat-layout input, #seat-layout select, #seat-layout button {
+        min-width: 0;
+        color: #f4fbf8;
+        background: #1a3439;
+        border: 1px solid #abc9b66b;
+        border-radius: 7px;
+        padding: 6px 8px;
+        font: inherit;
+        color-scheme: dark;
+      }
+      .seat-layout-dimensions :is(input, select) { display: block; width: 100%; margin-top: 4px; }
+      .seat-layout-rows { margin-top: 10px; border-top: 1px solid #b4dfcc33; padding-top: 4px; }
+      .seat-layout-rows label { display: grid; grid-template-columns: 1fr 4.2em; align-items: center; gap: 6px; margin-top: 5px; }
+      .seat-layout-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+      .seat-layout-actions output { font-variant-numeric: tabular-nums; margin-inline-end: auto; }
+      #seat-layout button { padding: 8px 12px; cursor: pointer; }
+      #seat-layout button:hover { background: #25474d; }
+      #seat-layout button[type="submit"] { color: #261a0e; background: #e6c27b; font-weight: 700; }
+      #seat-layout button[type="submit"]:hover { background: #f9d58e; }
+      #seat-layout :is(button, input, select):focus-visible { outline: 2px solid #f9cd75; outline-offset: 2px; }
+      #seat-layout [role="alert"] { color: #ffc3a9; margin: 12px 0 0; }
+      @media (max-width: 600px) {
+        .seat-layout-sections { grid-template-columns: 1fr; }
       }
       h2 {
         margin: 4px 0 18px;
@@ -301,6 +349,7 @@
         <button type="button" id="fullscreen-control" aria-keyshortcuts="Control+7" aria-pressed="false"><span>Fullscreen</span><kbd aria-hidden="true">Ctrl+7</kbd></button>
         <button type="button" id="history-control" aria-keyshortcuts="Control+8" aria-controls="history-dialog" aria-expanded="false"><span>History</span><kbd aria-hidden="true">Ctrl+8</kbd></button>
         <button type="button" id="reset-control" aria-keyshortcuts="Control+9" disabled><span>Reset</span><kbd aria-hidden="true">Ctrl+9</kbd></button>
+        <button type="button" id="seat-layout-control" aria-haspopup="dialog" aria-controls="seat-layout">Seat layout</button>
         <button type="button" id="phone-control" aria-haspopup="dialog">Phone remote</button>
       </div>
       <dialog id="history-dialog" aria-labelledby="history-title">
@@ -310,6 +359,20 @@
       </dialog>
     </div>
     </div>
+    <dialog id="seat-layout" aria-labelledby="seat-layout-title" aria-describedby="seat-layout-help">
+      <h2 id="seat-layout-title">Seat layout</h2>
+      <p id="seat-layout-help">Row 1 is closest to the stage. Layouts are saved in this browser.</p>
+      <form>
+        <div class="seat-layout-sections"></div>
+        <p role="alert" hidden></p>
+        <div class="seat-layout-actions">
+          <output aria-live="polite"></output>
+          <button type="button" data-photo-layout>Restore photo layout</button>
+          <button type="button" data-cancel-layout>Cancel</button>
+          <button type="submit">Save layout</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="phone-pairing" aria-labelledby="phone-title">
       <h2 id="phone-title">Pair your phone</h2>
       <p id="phone-status" role="status"></p>

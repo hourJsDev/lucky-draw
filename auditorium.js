@@ -10,6 +10,7 @@ import {
   Points, PointsMaterial, BufferGeometry, Float32BufferAttribute, RepeatWrapping
 } from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 
 const seatBlue = '#235477'
 const spentColor = '#343944'
@@ -71,60 +72,76 @@ export function createAuditorium(canvas, seats, onAvailability) {
   const welt = new MeshStandardMaterial({roughness: .74,bumpMap:bump,bumpScale:.25})
   const metal = new MeshStandardMaterial({color: '#313538', roughness: .43, metalness: .67})
   const trim = new MeshStandardMaterial({roughness: .33, metalness: .43})
-  const rounded = (x,y,z,r) => new RoundedBoxGeometry(x,y,z,2,r)
-  function part(geometry, material, offsets, colored = false) {
-    const instances = new InstancedMesh(geometry, material, seats.length * offsets.length)
-    seats.forEach((seat, i) => offsets.forEach(([x,y,z,tilt=0], j) => {
-      transform.position.set(x,y,z).applyAxisAngle(up,seat.yaw).add(seat.pos)
-      transform.rotation.set(tilt,seat.yaw,0,'YXZ')
-      transform.updateMatrix()
-      instances.setMatrixAt(i*offsets.length+j,transform.matrix)
-      if(colored)instances.setColorAt(i*offsets.length+j,color.set(seatBlue))
-    }))
-    world.add(instances)
-    return {instances, count: offsets.length}
+  // The broad upholstery surfaces keep their curved normals and fabric map.
+  // Use one bevel segment and share vertices across the triangles of each face.
+  function rounded(x,y,z,r){
+    const bevel=new RoundedBoxGeometry(x,y,z,1,r)
+    const indexed=mergeVertices(bevel)
+    bevel.dispose()
+    return indexed
   }
   const up = new Vector3(0,1,0)
-  const upholstery = [
-    part(rounded(30,34,7,3.2),cloth,[[0,25,7,-.11]],true),
-    part(rounded(29,7,26,3.3),cloth,[[0,13,-8]],true),
-    part(rounded(26,28,2.4,1.1),welt,[[0,25,10,-.11],[0,25,4,-.11]],true)
-  ]
-  const brass = part(rounded(17,12,1.1,.53),trim,[[0,25,12.4],[0,25,1.6]],true)
-  part(rounded(2.4,16,2.6,1.1),metal,[[-14,8,-16],[14,8,-16],[-14,8,7],[14,8,7]])
-  part(rounded(31,3.2,4,1.4),metal,[[0,10,-17]])
-  part(rounded(3.2,1.5,3.2,.65),metal,[[-14,1,-16],[14,1,-16],[-14,1,7],[14,1,7]])
-
-  const numeralPlane = new PlaneGeometry(15.2,10.4)
-  for(let number=1;number<=16;number++){
-    const matches = seats.filter(seat=>seat.j===number-1)
-    if(!matches.length)continue
-    const tile = document.createElement('canvas')
-    tile.width=128
-    tile.height=88
-    const pen=tile.getContext('2d')
-    pen.fillStyle='#191916'
-    pen.beginPath()
-    pen.roundRect(0,0,128,88,18)
-    pen.fill()
-    pen.font='bold 65px Arial'
-    pen.textAlign='center'
-    pen.textBaseline='middle'
-    pen.fillStyle='#fff4ce'
-    pen.fillText(number,64,47)
-    const map=new CanvasTexture(tile)
-    map.colorSpace=SRGBColorSpace
-    const labels=new InstancedMesh(numeralPlane,new MeshBasicMaterial({map,alphaTest:.5,toneMapped:false}),matches.length*2)
-    matches.forEach((seat,i)=>{
-      for(const side of [0,1]){
-        transform.position.set(0,25,side?.98:13.02).applyAxisAngle(up,seat.yaw).add(seat.pos)
-        transform.rotation.set(0,seat.yaw+side*Math.PI,0)
+  const sharedMaterials = new Set([cloth,welt,metal,trim])
+  function buildSeating(seats) {
+    const group = new Object3D()
+    function part(geometry, material, offsets, colored = false) {
+      const instances = new InstancedMesh(geometry, material, seats.length * offsets.length)
+      seats.forEach((seat, i) => offsets.forEach(([x,y,z,tilt=0], j) => {
+        transform.position.set(x,y,z).applyAxisAngle(up,seat.yaw).add(seat.pos)
+        transform.rotation.set(tilt,seat.yaw,0,'YXZ')
         transform.updateMatrix()
-        labels.setMatrixAt(i*2+side,transform.matrix)
-      }
-    })
-    world.add(labels)
+        instances.setMatrixAt(i*offsets.length+j,transform.matrix)
+        if(colored)instances.setColorAt(i*offsets.length+j,color.set(seatBlue))
+      }))
+      group.add(instances)
+      return {instances, count: offsets.length}
+    }
+    const upholstery = [
+      part(rounded(30,34,7,3.2),cloth,[[0,25,7,-.11]],true),
+      part(rounded(29,7,26,3.3),cloth,[[0,13,-8]],true),
+      part(rounded(26,28,2.4,1.1),welt,[[0,25,10,-.11],[0,25,4,-.11]],true)
+    ]
+    const brass = part(rounded(17,12,1.1,.53),trim,[[0,25,12.4],[0,25,1.6]],true)
+    part(rounded(2.4,16,2.6,1.1),metal,[[-14,8,-16],[14,8,-16],[-14,8,7],[14,8,7]])
+    part(new BoxGeometry(31,3.2,4),metal,[[0,10,-17]])
+    part(new BoxGeometry(3.2,1.5,3.2),metal,[[-14,1,-16],[14,1,-16],[-14,1,7],[14,1,7]])
+
+    const numeralPlane = new PlaneGeometry(15.2,10.4)
+    const columns = Math.max(...seats.map(seat=>seat.n))
+    for(let number=1;number<=columns;number++){
+      const matches = seats.filter(seat=>seat.j===number-1)
+      if(!matches.length)continue
+      const tile = document.createElement('canvas')
+      tile.width=128
+      tile.height=88
+      const pen=tile.getContext('2d')
+      pen.fillStyle='#191916'
+      pen.beginPath()
+      pen.roundRect(0,0,128,88,18)
+      pen.fill()
+      pen.font='bold 65px Arial'
+      pen.textAlign='center'
+      pen.textBaseline='middle'
+      pen.fillStyle='#fff4ce'
+      pen.fillText(number,64,47)
+      const map=new CanvasTexture(tile)
+      map.colorSpace=SRGBColorSpace
+      const labels=new InstancedMesh(numeralPlane,new MeshBasicMaterial({map,alphaTest:.5,toneMapped:false}),matches.length*2)
+      matches.forEach((seat,i)=>{
+        for(const side of [0,1]){
+          transform.position.set(0,25,side?.98:13.02).applyAxisAngle(up,seat.yaw).add(seat.pos)
+          transform.rotation.set(0,seat.yaw+side*Math.PI,0)
+          transform.updateMatrix()
+          labels.setMatrixAt(i*2+side,transform.matrix)
+        }
+      })
+      group.add(labels)
+    }
+    return {group,upholstery,brass,renderAudience:createAudience(group,seats)}
   }
+
+  let seating = buildSeating(seats)
+  world.add(seating.group)
 
   const stageWood=new MeshStandardMaterial({color:'#683223',roughness:.54})
   function box(x,y,z,material,px,py,pz,yaw=0){
@@ -184,7 +201,6 @@ export function createAuditorium(canvas, seats, onAvailability) {
   cloud.frustumCulled=false
   world.add(cloud)
 
-  const renderAudience=createAudience(world,seats)
   const renderGiftScene=createGiftScene(world)
 
   const settledColor=new Color()
@@ -194,6 +210,7 @@ export function createAuditorium(canvas, seats, onAvailability) {
     const signature=[won.join(','),selected?.id,active,near,blend].join('/')
     if(appearance===signature)return
     appearance=signature
+    const {upholstery,brass}=seating
     const prior=new Set(won)
     seats.forEach((seat,i)=>{
       const highlighted=selected?.id===seat.id
@@ -220,18 +237,37 @@ export function createAuditorium(canvas, seats, onAvailability) {
 
   return {
     get available(){return available},
+    replaceSeats(nextSeats){
+      const next=buildSeating(nextSeats)
+      const old=seating.group
+      world.remove(old)
+      const geometries=new Set(),materials=new Set()
+      for(const mesh of old.children){
+        mesh.dispose()
+        geometries.add(mesh.geometry)
+        if(!sharedMaterials.has(mesh.material))materials.add(mesh.material)
+      }
+      for(const geometry of geometries)geometry.dispose()
+      for(const material of materials){
+        material.map?.dispose()
+        material.dispose()
+      }
+      seating=next
+      seats=nextSeats
+      appearance=''
+      world.add(seating.group)
+    },
     resize(w,h){
       width=w
       height=h
-      renderer.setPixelRatio(Math.min(devicePixelRatio,Math.sqrt(2400000/(w*h))))
-      renderer.setSize(w,h,false)
+      renderer.setDrawingBufferSize(w,h,Math.min(devicePixelRatio,Math.sqrt(2400000/(w*h))))
     },
     render(camera, won, selected, active, dx=0, dy=0, time=0, closeup=false,celebrating=false,reduced=false,returnProgress=0){
       if(!available)return
       updateColors(won,selected,active,closeup,returnProgress)
       const cheer=celebrating?(reduced?1:Math.min(1,Math.max(0,(time-20)/.65)))*(1-returnProgress):0
       const cue=celebrating&&selected?giftCue(Math.max(0,time-20),selected,reduced):null
-      renderAudience(time,celebrating?selected:null,cheer,reduced,cue)
+      seating.renderAudience(time,celebrating?selected:null,cheer,reduced,cue)
       renderGiftScene(selected,cue,1-returnProgress)
       const drawing=!!selected
       lightRoom(time,reduced)

@@ -22,7 +22,13 @@ Select a section in the control bar or use its shortcut to start a draw from the
 
 Choose History or press Ctrl+8 in the lobby. Use the arrow keys to scroll, and press Esc or Ctrl+8 to close. History is saved in the current browser, and seats drawn already are excluded from future draws.
 
-For a fresh event, choose Reset or press Ctrl+9. Then choose Confirm reset or press Enter. Press Esc at the confirmation prompt to cancel. Clearing history makes all 135 seats eligible again.
+For a fresh event, choose Reset or press Ctrl+9. Then choose Confirm reset or press Enter. Press Esc at the confirmation prompt to cancel. Clearing history makes all seats in the current layout eligible again.
+
+## Change the seat layout
+
+In the lobby, click **Seat layout** below the game. Set **Rows** and **Chairs per row** for the Left, Center, and Right sections. Adjust the individual **Row … chairs** fields for uneven rows. Each section supports 1–12 rows with 1–9 chairs per row. Click **Save layout** to apply the changes immediately. To return to the original 135-chair setup, choose **Restore photo layout**, then **Save layout**.
+
+The layout is saved in the current browser profile for the address you opened. Use the same address on that device to load it again. Another device or browser can have its own layout. A paired phone uses the display’s active layout. Winner history is saved separately for each layout and returns when you restore that layout.
 
 ## Projector setup
 
