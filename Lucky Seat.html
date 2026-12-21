@@ -316,7 +316,12 @@
         }
         .game-shell { width: min(100%, calc((var(--viewport-height) - var(--control-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 19 / 8)); }
         .game-shell.mc-active { width: 100%; max-width: none; }
-        .game-shell.mc-active main { height: calc(var(--viewport-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); aspect-ratio: auto; }
+        .game-shell.mc-active main {
+          --mc-touch-inset: 20%;
+          --mc-joystick-size: clamp(56px, 21vw, 84px);
+          height: calc(var(--viewport-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+          aspect-ratio: auto;
+        }
         .game-shell.mc-active .controls { display: none; }
         .game-shell.mc-active #history-dialog { position: fixed; inset: auto 8px 8px; margin: auto; }
         .controls { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 5px; }
@@ -328,9 +333,7 @@
           align-items: flex-end;
           justify-content: space-between;
           position: absolute;
-          right: 10px;
-          bottom: 10px;
-          left: 10px;
+          inset: auto var(--mc-touch-inset) var(--mc-touch-inset);
           pointer-events: none;
         }
         #mc-move, #mc-jump, #mc-touch-exit, #mc-touch-continue {
@@ -344,13 +347,13 @@
           user-select: none;
           -webkit-user-select: none;
         }
-        #mc-move { width: 84px; height: 84px; border-radius: 50%; }
+        #mc-move { width: var(--mc-joystick-size); height: var(--mc-joystick-size); border-radius: 50%; }
         #mc-stick { width: 35px; height: 35px; background: #91c2bc; border-radius: 50%; pointer-events: none; }
         #mc-jump { min-width: 60px; min-height: 48px; border-radius: 12px; font: 700 14px system-ui, sans-serif; }
         #mc-touch-exit { min-height: 44px; border-radius: 9px; padding: 0 9px; font: 600 12px system-ui, sans-serif; }
         #mc-touch-continue {
           position: absolute;
-          bottom: 12px;
+          bottom: calc(var(--mc-touch-inset) + var(--mc-joystick-size) + 8px);
           left: 50%;
           transform: translateX(-50%);
           z-index: 3;
@@ -360,9 +363,9 @@
           font: 700 14px system-ui, sans-serif;
         }
         #mc-console {
-          top: 7px;
+          top: var(--mc-touch-inset);
           left: 50%;
-          width: min(95%, 350px);
+          width: min(calc(100% - 2 * var(--mc-touch-inset)), 350px);
           height: auto;
           padding: 6px;
           gap: 5px;
@@ -378,6 +381,9 @@
         .game-shell { width: 100%; max-width: 630px; }
         main { aspect-ratio: 4 / 3; }
         .controls { height: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 7px; }
+      }
+      @media (pointer: coarse) and (orientation: portrait) and (max-width: 350px) {
+        #mc-console { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
     </style>
   </head>
