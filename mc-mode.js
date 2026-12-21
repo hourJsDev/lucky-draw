@@ -37,7 +37,7 @@ export function createMcMode({viewport,camera,setFov,render,mayWalk,draw,reduced
   const aim=new Vector3()
   const viewProjection=new Matrix4()
   const planeOrigin=new Vector4(),planeRight=new Vector4(),planeDown=new Vector4()
-  let enabled=false,exploring=false,frame,lastTime,lastDraw=-Infinity,dirty=false,wasWalking=false
+  let enabled=false,exploring=false,showConsole=true,frame,lastTime,lastDraw=-Infinity,dirty=false,wasWalking=false
   let chairs=[],rear=0,width=0,height=0,pointer=null,pointerX=0,pointerY=0
   let pitch=0,verticalSpeed=0,jumpQueued=false
   let movePointer=null,moveCenterX,moveCenterY,moveRadius,touchX=0,touchY=0
@@ -152,7 +152,7 @@ export function createMcMode({viewport,camera,setFov,render,mayWalk,draw,reduced
 
   function placeButtons(){
     const byPodium=Math.hypot(player.x-podium.x,player.z-podium.z)<150
-    if(!byPodium||!mayWalk()||camera.position.z<podium.faceZ+23){panel.hidden=true;return}
+    if(!showConsole||!byPodium||!mayWalk()||camera.position.z<podium.faceZ+23){panel.hidden=true;return}
     viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     planeOrigin.set(podium.x-podium.width/2,podium.y+podium.height/2,podium.faceZ,1).applyMatrix4(viewProjection)
     planeRight.set(podium.width/buttonPanelWidth,0,0,0).applyMatrix4(viewProjection)
@@ -258,9 +258,11 @@ export function createMcMode({viewport,camera,setFov,render,mayWalk,draw,reduced
         pitch=0
       }
     },
-    sync(idle,disabled){
+    sync(canExplore,disabled,canDraw){
       buttons.forEach((button,i)=>{button.disabled=disabled[i]})
-      const next=enabled&&idle
+      showConsole=canDraw
+      if(!canDraw)panel.hidden=true
+      const next=enabled&&canExplore
       if(exploring===next){if(next)dirty=true;return}
       exploring=next
       layer.hidden=!next
@@ -278,6 +280,7 @@ export function createMcMode({viewport,camera,setFov,render,mayWalk,draw,reduced
         render(null,null)
       }
     },
+    requestRender(){dirty=true},
     setLayout(seats,rearWall){
       chairs=seats
       rear=rearWall

@@ -11,6 +11,27 @@ const {resolve}=require('node:path')
  const page=await browser.newPage({...device,offline:true,reducedMotion:'reduce'})
  const errors=[]
  page.on('pageerror',error=>errors.push(error.message))
+ await page.addInitScript(()=>{
+   const gl=WebGL2RenderingContext.prototype
+   const viewUniforms=new WeakSet()
+   const location=gl.getUniformLocation
+   const matrix=gl.uniformMatrix4fv
+   const clear=gl.clear
+   window.mcRenderedView=[]
+   gl.clear=function(mask){
+     if(mask&this.COLOR_BUFFER_BIT)window.mcRenderedView=[]
+     return clear.call(this,mask)
+   }
+   gl.getUniformLocation=function(program,name){
+     const uniform=location.call(this,program,name)
+     if(uniform&&name==='modelViewMatrix')viewUniforms.add(uniform)
+     return uniform
+   }
+   gl.uniformMatrix4fv=function(uniform,transpose,value,...rest){
+     if(viewUniforms.has(uniform))window.mcRenderedView.push(Array.from(value).join(','))
+     return matrix.call(this,uniform,transpose,value,...rest)
+   }
+ })
  await page.clock.install()
  await page.goto(url)
  const game=page.locator('main')
@@ -27,10 +48,17 @@ const {resolve}=require('node:path')
    for(const button of await controls.getByRole('button').all())assert((await button.boundingBox()).height>=44)
    assert(await webgl.evaluate(canvas=>!!canvas.getContext('webgl2')&&canvas.width<=1.1*canvas.clientWidth+1))
  }
+ async function verifyMcLayout(){
+   assert(await controls.isHidden())
+   const rect=await game.boundingBox()
+   const viewport=page.viewportSize()
+   assert(Math.abs(rect.width-viewport.width)<1&&Math.abs(rect.height-viewport.height)<1)
+ }
 
  await verifyLayout(4/3)
  await controls.getByRole('button',{name:'Sound on'}).tap()
  await controls.getByRole('button',{name:'MC MODE'}).tap()
+ await verifyMcLayout()
  const pad=page.getByRole('group',{name:'Movement joystick'})
  const panel=page.getByRole('group',{name:'Draw console'})
  await panel.waitFor()
@@ -61,15 +89,43 @@ const {resolve}=require('node:path')
  assert(!afterWalking.equals(await webgl.screenshot()))
  await page.clock.runFor(700)
  assert(afterWalking.equals(await webgl.screenshot()))
+ const renderedView=()=>page.evaluate(()=>window.mcRenderedView)
+ const fixedObjects=(before,after)=>before.filter(matrix=>after.includes(matrix)).length
+ const startView=await renderedView()
+ assert(startView.length>10)
  await panel.getByRole('button',{name:'Left',exact:true}).tap()
- await page.clock.fastForward(20500)
+ await page.clock.fastForward(4000)
+ assert(await page.locator('main.drawing.mc-exploring').count())
+ assert(fixedObjects(startView,await renderedView())>10)
+ await verifyMcLayout()
+ const whileDrawing=await webgl.screenshot()
+ await dispatch('touchStart',[{...walking,x:x+width/2}])
+ await dispatch('touchMove',[walking])
+ await page.clock.runFor(220)
+ await dispatch('touchEnd',[])
+ assert(!whileDrawing.equals(await webgl.screenshot()))
+ const movedView=await renderedView()
+ assert.equal(fixedObjects(startView,movedView),0)
+ await page.clock.fastForward(16600)
  assert.match(await page.locator('#status').textContent(),/^Winner · Left/)
- await controls.getByRole('button',{name:'Continue'}).tap()
+ assert(await page.locator('main.reveal.mc-exploring').count())
+ assert(await page.locator('#mc-winner').isVisible())
+ assert(fixedObjects(movedView,await renderedView())>10)
+ await verifyMcLayout()
+ const beforeWalkingToWinner=await webgl.screenshot()
+ await dispatch('touchStart',[{...walking,x:x+width/2}])
+ await dispatch('touchMove',[{...walking,x:x+width/2-width*.3}])
+ await page.clock.runFor(220)
+ await dispatch('touchEnd',[])
+ assert(!beforeWalkingToWinner.equals(await webgl.screenshot()))
+ await page.locator('#mc-touch-continue').tap()
  await pad.waitFor()
 
  await page.setViewportSize({width:device.viewport.height,height:device.viewport.width})
- await verifyLayout(19/8)
+ await verifyMcLayout()
  assert(await pad.isVisible())
+ await page.getByRole('button',{name:'Exit MC'}).tap()
+ await verifyLayout(19/8)
  assert.deepEqual(errors,[])
  await page.close()
 
@@ -91,6 +147,6 @@ const {resolve}=require('node:path')
  await fallback.clock.fastForward(20500)
  assert.match(await fallback.locator('#status').textContent(),/^Winner/)
  assert.deepEqual(errors,[])
- console.log('Mobile portrait, landscape, simultaneous touch movement and looking, jumping, stage draws and Canvas fallback passed.')
+ console.log('Mobile full-view MC Mode, touch movement during draws and winner announcements, jumping, orientation changes, and Canvas fallback passed.')
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1})

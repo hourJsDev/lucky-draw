@@ -22,9 +22,9 @@ Select a section in the control bar or use its shortcut to start a draw from the
 
 Click **MC MODE** below the game to step onto the stage. Use **WASD** to walk, or use **Up** and **Down** to move and **Left** and **Right** to turn. Drag the view to look up, down, or around. Press **Space** to jump. Walk through the aisles or use the steps to reach the stage.
 
-Approach the stage console from the audience side and click **Left**, **Center**, **Right**, or **All seats**. The draw uses the same eligible seats and winner history as the regular view. Choose **Continue** after the reveal to return to your position. Click **MC MODE** again to return to the regular lobby view. MC Mode requires WebGL 2.
+Approach the stage console from the audience side and click **Left**, **Center**, **Right**, or **All seats**. You control the camera and can walk while the draw runs. Once the winner is announced, follow the spotlight to the winning seat. **Continue** clears the announcement so you can run another draw. MC Mode uses the regular winner history and requires WebGL 2.
 
-On a phone, drag the joystick to walk, drag the scene to look around, and tap **Jump**. The draw console uses larger touch buttons when you approach it. The game fits portrait and landscape screens and automatically reduces rendering detail on phones and browsers that report less available memory or fewer CPU cores. Browsers without WebGL 2 can run the regular draw using Canvas 2D.
+On a phone, MC Mode fills the screen with the game and puts its touch controls inside the venue view. Drag the joystick to walk, drag the scene to look around, and tap **Jump**. The draw console uses larger touch buttons when you approach it. Use **Exit MC** to return to the regular mobile layout. The game fits portrait and landscape screens and automatically reduces rendering detail on phones and browsers that report less available memory or fewer CPU cores. Browsers without WebGL 2 can run the regular draw using Canvas 2D.
 
 ## Manage winner history
 

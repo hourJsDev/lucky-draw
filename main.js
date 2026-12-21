@@ -40,7 +40,7 @@ function glow(x,y,r,col,ratio=1){
 }
 function text(t,x,y,size,col,weight=700,font='system-ui'){c.fillStyle=col;c.font=weight+' '+size+'px '+font;c.textAlign='center';c.textBaseline='middle';c.fillText(t,x,y)}
 function sparkle(x,y,r,col){path([[x-r,y],[x-r*.16,y-r*.16],[x,y-r*1.35],[x+r*.16,y-r*.16],[x+r,y],[x+r*.16,y+r*.16],[x,y+r*1.35],[x-r*.16,y+r*.16]],col)}
-let animateDecorations,refreshStill,mcMode
+let animateDecorations,refreshStill,mcMode,mcDrawSeat,mcWinner
 function idleLighting(context,t){
  if(mode!=='idle'||mcMode?.enabled){
  context.save()
@@ -307,7 +307,7 @@ function sectionBounds(group){
 }
 function paint(){
  if(renderIn3D()){
-   if(mcMode?.enabled&&mode==='idle')mcMode.repaint()
+   if(mcMode?.enabled)mcMode.repaint()
    else auditorium.render(camera,history,null,-1)
    refreshStill?.()
    return
@@ -358,6 +358,7 @@ scene.hidden=backdrop.hidden=hallCamera
 fitCameraToLayout()
 updateSeatAnchors()
 const gameArea=$('main')
+const gameShell=gameArea.closest('.game-shell')
 function resizeCanvas(canvas,ratio){
  canvas.width=Math.max(1,Math.round(W*ratio))
  canvas.height=Math.max(1,Math.round(H*ratio))
@@ -398,6 +399,9 @@ const historyControl=$('#history-control')
 const resetControl=$('#reset-control')
 const layoutControl=$('#seat-layout-control')
 const mcControl=$('#mc-control')
+const mcContinue=$('#mc-touch-continue')
+const mcExit=$('#mc-touch-exit')
+const mcWinnerLabel=$('#mc-winner')
 function updateControls(){
  const idle=mode==='idle'
  drawControls.forEach((button,i)=>{button.disabled=!idle||dialog.open||layoutDialog.open||!pool(i).length})
@@ -410,7 +414,12 @@ function updateControls(){
  mcControl.disabled=!hallCamera||!idle||dialog.open||layoutDialog.open
  mcControl.title=hallCamera?'Walk around the venue and run the draw from the stage':'MC Mode requires WebGL'
  mcControl.setAttribute('aria-pressed',String(mcMode.enabled))
- mcMode.sync(idle,drawControls.map(button=>button.disabled))
+ gameShell.classList.toggle('mc-active',mcMode.enabled)
+ mcContinue.hidden=!mcWinner
+ mcWinnerLabel.hidden=!mcWinner
+ if(mcWinner)mcWinnerLabel.textContent=$('#status').textContent
+ mcExit.hidden=!idle
+ mcMode.sync(idle||mode==='spin'||!!mcWinner,drawControls.map(button=>button.disabled),idle)
  resetControl.querySelector('span').textContent=resetPending?'Confirm reset':'Reset'
  soundControl.setAttribute('aria-pressed',String(sound))
  soundControl.querySelector('span').textContent=sound?'Sound on':'Sound off'
@@ -438,11 +447,6 @@ function flightFrameDue(now){
 function draw(i){
  if(mode!=='idle'||dialog.open||layoutDialog.open)return
  const list=pool(i);if(!list.length)return
- if(mcMode.enabled){
-   resetCamera()
-   lobbyEye.copy(home)
-   lobbyAim.copy(homeTarget)
- }
  active=i;mode='spin';refresh()
  const win=list[pick(list.length)]
  score(sound,duration/1000,lockTime/1000)
@@ -450,6 +454,10 @@ function draw(i){
  stamp=start+duration-zoomLength
  lastFlightFrame=-Infinity
  $('main').classList.add('drawing','suspense')
+ if(mcMode.enabled){
+   mcDraw(list,win,start)
+   return
+ }
  let highlighted, nextHighlight=0, revealOrigin
  const center=list.reduce((sum,seat)=>sum.add(seat.pos),new Vector3()).divideScalar(list.length)
  const focus=list.reduce((best,seat)=>seat.pos.distanceToSquared(center)<best.distanceToSquared(center)?seat.pos:best,list[0].pos)
@@ -483,6 +491,28 @@ function draw(i){
  fly(elapsed,highlighted)
  }
  frame=requestAnimationFrame(tick)
+ }
+ frame=requestAnimationFrame(tick)
+}
+
+function mcDraw(list,winner,start){
+ let nextHighlight=0
+ function tick(now){
+   const elapsed=now-start
+   if(elapsed>=duration){
+     mcDrawSeat=null
+     mcWinner={seat:winner,at:now/1000}
+     declareWinner(winner)
+     mcMode.requestRender()
+     return
+   }
+   if(elapsed>=nextHighlight){
+     const alternatives=list.filter(seat=>seat!==mcDrawSeat)
+     mcDrawSeat=elapsed>=lockTime?winner:alternatives.length?alternatives[pick(alternatives.length)]:winner
+     nextHighlight=elapsed+(reduced.matches?850:225)
+     mcMode.requestRender()
+   }
+   frame=requestAnimationFrame(tick)
  }
  frame=requestAnimationFrame(tick)
 }
@@ -748,7 +778,7 @@ function closeup(a,t,elapsed=zoomLength,returnProgress=0,origin){
  fly(lockTime+elapsed,a,t,returnProgress,origin?.anchor)
 }
 function drawWinnerCaption(a,enter){
- c.save();c.translate(W/2,H*.5);const unit=H/820;c.scale(unit,unit)
+ c.save();c.translate(W/2,H*.5);const unit=Math.min(H/820,W/720);c.scale(unit,unit)
  c.save();c.translate(0,-24*(1-enter));c.globalAlpha=enter
  glow(0,-295,390,'#001716',.32)
  for(const sign of [-1,1])path([[sign*200,-295],[sign*346,-295]],null,grad(sign*200,0,sign*346,0,'#ffda86','#ffda8600'),2)
@@ -759,16 +789,19 @@ function drawWinnerCaption(a,enter){
  text(names[a.s].toUpperCase()+' SECTION',0,166,23,colors[a.s])
  text('Row '+(a.r+1)+'  ·  Seat '+(a.j+1),0,222,57,'#ffe4a3',700,'Georgia')
  c.restore()}
+function declareWinner(a){
+ history.push(a.id);store()
+ gameArea.classList.remove('drawing','suspense');gameArea.classList.add('reveal')
+ mode='win';$('#status').textContent='Winner · '+a.label;updateControls()
+ fanfare()
+}
 function reveal(now,a,origin){
  const raw=Math.min(1,(now-stamp)/zoomLength)
  // Start moving on the very first frame, then ease into the final composition.
  const m=reduced.matches?1:raw+raw*(1-raw)*(1.36*raw-.36)
  if(raw<1&&flightFrameDue(now))closeup(a,m,raw*zoomLength,0,origin)
  if(raw<1){frame=requestAnimationFrame(v=>reveal(v,a,origin));return}
- history.push(a.id);store()
- $('main').classList.remove('drawing');$('main').classList.add('reveal')
- mode='win';$('#status').textContent='Winner · '+a.label;updateControls()
- fanfare()
+ declareWinner(a)
  const start=now
  let last=-Infinity
  function celebrate(v){
@@ -835,6 +868,11 @@ function finishReturn(){
 }
 function returnToLobby(){
  if(mode!=='win')return
+ if(mcWinner){
+   mcWinner=null
+   finishReturn()
+   return
+ }
  cancelAnimationFrame(frame)
  redrawWinner=null
  if(reduced.matches){finishReturn();return}
@@ -906,12 +944,15 @@ mcMode=createMcMode({
  mayWalk:()=>!dialog.open&&!layoutDialog.open&&!phoneDialog.open,
  render(time,player){
    auditorium?.poseMc(player)
-   if(player)auditorium.render(camera,history,null,-1,0,0,time,false,false,reduced.matches)
+   if(player){
+     const selected=mcWinner?.seat??mcDrawSeat
+     const eventTime=mcWinner?20+Math.max(0,time-mcWinner.at):time
+     auditorium.render(camera,history,selected,selected?active:-1,0,0,eventTime,false,!!mcWinner,reduced.matches)
+   }
  }
 })
 mcMode.setLayout(seats,rearWall)
-mcControl.addEventListener('click',()=>{
- const enabled=!mcMode.enabled
+function setMcMode(enabled){
  mcMode.setEnabled(enabled)
  auditorium.showMc(enabled)
  updateControls()
@@ -921,7 +962,10 @@ mcControl.addEventListener('click',()=>{
    resetCamera()
    paint()
  }
-})
+}
+mcControl.addEventListener('click',()=>setMcMode(!mcMode.enabled))
+mcExit.addEventListener('click',()=>setMcMode(false))
+mcContinue.addEventListener('click',returnToLobby)
 setupSeatLayoutEditor({
  getLayout:()=>rows,
  isIdle:()=>mode==='idle'&&!dialog.open,

@@ -146,7 +146,22 @@
         font-size: 12px;
       }
       #mc-help kbd { color: #ffdda0; font: 700 12px system-ui, sans-serif; }
-      #mc-touch-controls { display: none; }
+      #mc-touch-controls, #mc-touch-continue { display: none; }
+      #mc-winner {
+        position: absolute;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: calc(100% - 20px);
+        margin: 0;
+        padding: 8px 12px;
+        border: 1px solid #e1bf76a8;
+        border-radius: 8px;
+        background: #101d23ed;
+        color: #ffe4a5;
+        font: 700 clamp(13px, 2.5vw, 19px)/1.35 system-ui, sans-serif;
+        text-align: center;
+      }
       #mc-console {
         position: absolute;
         top: 0;
@@ -300,6 +315,10 @@
           padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
         }
         .game-shell { width: min(100%, calc((var(--viewport-height) - var(--control-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 19 / 8)); }
+        .game-shell.mc-active { width: 100%; max-width: none; }
+        .game-shell.mc-active main { height: calc(var(--viewport-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); aspect-ratio: auto; }
+        .game-shell.mc-active .controls { display: none; }
+        .game-shell.mc-active #history-dialog { position: fixed; inset: auto 8px 8px; margin: auto; }
         .controls { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 5px; }
         .controls button { min-height: 44px; padding: 3px 2px; }
         .controls kbd, #mc-help { display: none; }
@@ -314,7 +333,7 @@
           left: 10px;
           pointer-events: none;
         }
-        #mc-move, #mc-jump {
+        #mc-move, #mc-jump, #mc-touch-exit, #mc-touch-continue {
           display: grid;
           place-items: center;
           color: #fff7e7;
@@ -328,13 +347,17 @@
         #mc-move { width: 84px; height: 84px; border-radius: 50%; }
         #mc-stick { width: 35px; height: 35px; background: #91c2bc; border-radius: 50%; pointer-events: none; }
         #mc-jump { min-width: 60px; min-height: 48px; border-radius: 12px; font: 700 14px system-ui, sans-serif; }
-        #mc-touch-controls p {
-          align-self: flex-end;
-          margin: 0 0 4px;
-          padding: 4px 7px;
-          border-radius: 6px;
-          background: #0e1f26d6;
-          font-size: 11px;
+        #mc-touch-exit { min-height: 44px; border-radius: 9px; padding: 0 9px; font: 600 12px system-ui, sans-serif; }
+        #mc-touch-continue {
+          position: absolute;
+          bottom: 12px;
+          left: 50%;
+          transform: translateX(-50%);
+          z-index: 3;
+          min-height: 46px;
+          border-radius: 9px;
+          padding: 0 18px;
+          font: 700 14px system-ui, sans-serif;
         }
         #mc-console {
           top: 7px;
@@ -365,6 +388,7 @@
       <div id="status" role="status"></div>
       <canvas id="fx"></canvas>
       <div id="mc-layer" hidden>
+        <p id="mc-winner" aria-hidden="true" hidden></p>
         <p id="mc-help"><span><kbd>WASD</kbd> Move</span><span>Drag to look</span><span><kbd>Space</kbd> Jump</span></p>
         <div id="mc-console" role="group" aria-labelledby="mc-console-label" hidden>
           <span id="mc-console-label">Draw console</span>
@@ -375,10 +399,11 @@
         </div>
         <div id="mc-touch-controls" data-mc-touch>
           <div id="mc-move" role="group" aria-label="Movement joystick"><span id="mc-stick" aria-hidden="true"></span></div>
-          <p>Drag to look</p>
+          <button id="mc-touch-exit" type="button">Exit MC</button>
           <button id="mc-jump" type="button">Jump</button>
         </div>
       </div>
+      <button id="mc-touch-continue" type="button" hidden>Continue</button>
     </main>
     <div class="control-deck">
       <div class="controls" role="group" aria-label="Game controls">
