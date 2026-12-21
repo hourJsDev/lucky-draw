@@ -5,6 +5,7 @@ import {createVenue,room} from './venue.js'
 import {createStage} from './stage.js'
 import {createMcScene} from './mc-scene.js'
 import {roundedRect} from './canvas-path.js'
+import {createMobileResolution} from './mobile-resolution.mjs'
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Matrix4, Object3D, InstancedMesh,
   Mesh, MeshStandardMaterial, MeshBasicMaterial, Color, BoxGeometry,
@@ -20,7 +21,7 @@ const seatBlue = '#235477'
 const spentColor = '#343944'
 const goldColor = '#ffc86e'
 
-export function createAuditorium(canvas, seats, rearWall, onAvailability,lightGraphics) {
+export function createAuditorium(canvas, seats, rearWall, onAvailability,{lightGraphics,touch}) {
   let renderer
   try {
     renderer = new WebGLRenderer({canvas, alpha: true, antialias: !lightGraphics})
@@ -49,6 +50,18 @@ export function createAuditorium(canvas, seats, rearWall, onAvailability,lightGr
   const transform = new Object3D()
   const color = new Color()
   let width, height, appearance = ''
+  const mobileResolution=touch?createMobileResolution():null
+  let bufferWidth,bufferHeight,bufferRatio
+  function resizeBuffer(){
+    const pixels=lightGraphics?650000:2400000
+    const ratio=mobileResolution?.ratio(width,height,devicePixelRatio)??
+      Math.min(devicePixelRatio,lightGraphics?1.1:Infinity,Math.sqrt(pixels/(width*height)))
+    if(width===bufferWidth&&height===bufferHeight&&ratio===bufferRatio)return
+    renderer.setDrawingBufferSize(width,height,ratio)
+    bufferWidth=width
+    bufferHeight=height
+    bufferRatio=ratio
+  }
   world.fog = new FogExp2('#c4c0af', .00014)
 
   world.add(new HemisphereLight('#fff5e8', '#706758', 1.65))
@@ -274,11 +287,14 @@ export function createAuditorium(canvas, seats, rearWall, onAvailability,lightGr
     resize(w,h){
       width=w
       height=h
-      const pixels=lightGraphics?650000:2400000
-      renderer.setDrawingBufferSize(w,h,Math.min(devicePixelRatio,lightGraphics?1.1:Infinity,Math.sqrt(pixels/(w*h))))
+      mobileResolution?.reset()
+      resizeBuffer()
     },
     render(camera, won, selected, active, dx=0, dy=0, time=0, closeup=false,celebrating=false,reduced=false,returnProgress=0){
-      if(!available)return
+      if(!available||!width||!height)return
+      const measure=mobileResolution&&!reduced&&!document.hidden
+      const started=measure?performance.now():0
+      if(mobileResolution)resizeBuffer()
       updateColors(won,selected,active,closeup,returnProgress)
       const cheer=celebrating?(reduced?1:Math.min(1,Math.max(0,(time-20)/.65)))*(1-returnProgress):0
       const cue=celebrating&&selected?giftCue(Math.max(0,time-20),selected,reduced):null
@@ -315,6 +331,7 @@ export function createAuditorium(canvas, seats, rearWall, onAvailability,lightGr
       view.projectionMatrix.multiplyMatrices(framing,camera.projectionMatrix)
       view.projectionMatrixInverse.copy(view.projectionMatrix).invert()
       renderer.render(world,view)
+      if(measure)mobileResolution.sample(started,performance.now()-started,!drawing)
     }
   }
 }

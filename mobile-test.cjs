@@ -4,6 +4,22 @@ const {pathToFileURL}=require('node:url')
 const {resolve}=require('node:path')
 
 ;(async()=>{
+ const {createMobileResolution}=await import('./mobile-resolution.mjs')
+ const resolution=createMobileResolution()
+ const ratio=()=>resolution.ratio(400,400,3)
+ let time=0
+ const sample=(count,interval,work,canRaise)=>{
+   for(let i=0;i<count;i++)resolution.sample(time+=interval,work,canRaise)
+ }
+ assert.equal(ratio(),1.1)
+ sample(130,33,4,false)
+ assert.equal(ratio(),1.1)
+ sample(125,33,4,true)
+ assert.equal(ratio(),1.75)
+ assert(resolution.ratio(1200,1000,3)<1.1)
+ sample(24,52,18,true)
+ assert.equal(ratio(),1.1)
+
  const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
  try{
  const device=devices['Pixel 7']
@@ -52,16 +68,17 @@ const {resolve}=require('node:path')
    assert(await controls.isHidden())
    const rect=await game.boundingBox()
    const viewport=page.viewportSize()
-   assert(Math.abs(rect.width-viewport.width)<1&&Math.abs(rect.height-viewport.height)<1)
+   const viewHeight=viewport.width<viewport.height?viewport.width:viewport.height
+   assert(Math.abs(rect.width-viewport.width)<1&&Math.abs(rect.height-viewHeight)<1)
    const touchControls=await page.locator('#mc-touch-controls').boundingBox()
-   assert(Math.abs(touchControls.x-rect.x-rect.width*.2)<1)
-   assert(Math.abs(rect.x+rect.width-touchControls.x-touchControls.width-rect.width*.2)<1)
-   assert(Math.abs(rect.y+rect.height-touchControls.y-touchControls.height-rect.height*.2)<1)
+   assert(Math.abs(touchControls.x-rect.x-rect.width*.1)<1)
+   assert(Math.abs(rect.x+rect.width-touchControls.x-touchControls.width-rect.width*.1)<1)
+   assert(Math.abs(rect.y+rect.height-touchControls.y-touchControls.height-rect.height*.1)<1)
    const console=await page.locator('#mc-console').boundingBox()
-   if(console)assert(Math.abs(console.y-rect.y-rect.height*.2)<1&&console.width<=rect.width*.6+1)
+   if(console)assert(Math.abs(console.y-rect.y-rect.height*.1)<1&&console.width<=rect.width*.8+1)
  }
 
- await verifyLayout(4/3)
+ await verifyLayout(1)
  await controls.getByRole('button',{name:'Sound on'}).tap()
  await controls.getByRole('button',{name:'MC MODE'}).tap()
  await verifyMcLayout()
@@ -156,6 +173,6 @@ const {resolve}=require('node:path')
  await fallback.clock.fastForward(20500)
  assert.match(await fallback.locator('#status').textContent(),/^Winner/)
  assert.deepEqual(errors,[])
- console.log('Mobile full-view MC Mode, touch movement during draws and winner announcements, jumping, orientation changes, and Canvas fallback passed.')
+ console.log('Mobile square portrait, 10% control inset, adaptive resolution, touch controls, and Canvas fallback passed.')
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1})

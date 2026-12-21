@@ -351,7 +351,7 @@ const auditorium=createAuditorium($('#auditorium'),seats,rearWall,()=>{
  updateControls()
  if(mode==='idle')paint()
  if(mode==='win')redrawWinner?.()
-},lightGraphics)
+},{lightGraphics,touch:touch.matches})
 hallCamera=!!auditorium?.available
 const renderIn3D=()=>hallCamera
 scene.hidden=backdrop.hidden=hallCamera

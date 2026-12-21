@@ -317,7 +317,7 @@
         .game-shell { width: min(100%, calc((var(--viewport-height) - var(--control-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 19 / 8)); }
         .game-shell.mc-active { width: 100%; max-width: none; }
         .game-shell.mc-active main {
-          --mc-touch-inset: 20%;
+          --mc-touch-inset: 10%;
           --mc-joystick-size: clamp(56px, 21vw, 84px);
           height: calc(var(--viewport-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
           aspect-ratio: auto;
@@ -379,7 +379,9 @@
       @media (pointer: coarse) and (orientation: portrait) {
         body { height: auto; min-height: var(--viewport-height); overflow: auto; }
         .game-shell { width: 100%; max-width: 630px; }
-        main { aspect-ratio: 4 / 3; }
+        main { aspect-ratio: 1; }
+        .game-shell.mc-active { width: min(100%, calc(var(--viewport-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom))); }
+        .game-shell.mc-active main { height: auto; aspect-ratio: 1; }
         .controls { height: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 7px; }
       }
       @media (pointer: coarse) and (orientation: portrait) and (max-width: 350px) {
