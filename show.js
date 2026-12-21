@@ -1,12 +1,12 @@
 // Lighting and pyrotechnics use elapsed time, independent of frame rate.
-export function wash(c,w,h,t){
+export function wash(c,w,h,t,lightGraphics){
  const beat=Math.exp(-7*(t%.4))
  c.save()
  c.scale(w/1440,h/820)
  c.globalCompositeOperation='lighter'
  for(const side of [-1,1]){
  const x=720+side*595
- for(let j=0;j<4;j++){
+ for(let j=0;j<(lightGraphics?2:4);j++){
  const end=x-side*(520+285*Math.sin(t*1.65)+j*112)
  const g=c.createLinearGradient(x,0,end,740)
  g.addColorStop(0,j%2?'#fff3bc33':'#85f7ff33')
@@ -18,12 +18,12 @@ export function wash(c,w,h,t){
  }
  c.restore()
 }
-export function fountains(c,w,h,t){
+export function fountains(c,w,h,t,lightGraphics){
  c.save()
  c.globalCompositeOperation='lighter'
  c.scale(w/1440,h/820)
  for(let side of [-1,1]){
- for(let j=1;j<210;j++){
+ for(let j=1;j<(lightGraphics?80:210);j++){
  const age=t-(j*37%101)/101*1.9
  if(age<0||age>1.75)continue
  const vx=(j*73%307)-248

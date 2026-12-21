@@ -8,12 +8,16 @@ import {layoutSignature,loadLayout,loadWinners,saveWinners,sections} from './sea
 import {setupSeatLayoutEditor} from './seat-layout-editor.js'
 import {rearWallForRows,room} from './venue.js'
 import {screenArtwork,stageRigFront} from './stage.js'
+import {createMcMode} from './mc-mode.js'
+import {roundedRect} from './canvas-path.js'
 import {Vector3,PerspectiveCamera} from 'three'
 const $=s=>document.querySelector(s), scene=$('#scene'),backdrop=$('#backdrop'),fx=$('#fx'),ctx=scene.getContext('2d'),overlay=fx.getContext('2d'),dialog=$('#history-dialog')
-const layoutDialog=$('#seat-layout')
+const layoutDialog=$('#seat-layout'),phoneDialog=$('#phone-pairing')
+const touch=matchMedia('(pointer: coarse)')
+const lightGraphics=touch.matches||navigator.deviceMemory<=4||navigator.hardwareConcurrency<=4
 const names=[...sections,'All seats'],colors=['#51edb6','#ff7680','#8acfff','#ffda87']
 let rows=loadLayout(),seats,order,sectionsGeometry,history
-let W,H,dpr,c,mode='idle',active=null,sound=true,frame,stamp
+let W,H,c,mode='idle',active=null,sound=true,frame,stamp,lastFlightFrame=-Infinity
 const store=()=>saveWinners(rows,history)
 function grad(x,y,u,v,...cols){let g=c.createLinearGradient(x,y,u,v);cols.forEach((col,i)=>g.addColorStop(i/(cols.length-1),col));return g}
 function path(points,fill,stroke,width=1){c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));if(fill){c.closePath();c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}}
@@ -36,9 +40,9 @@ function glow(x,y,r,col,ratio=1){
 }
 function text(t,x,y,size,col,weight=700,font='system-ui'){c.fillStyle=col;c.font=weight+' '+size+'px '+font;c.textAlign='center';c.textBaseline='middle';c.fillText(t,x,y)}
 function sparkle(x,y,r,col){path([[x-r,y],[x-r*.16,y-r*.16],[x,y-r*1.35],[x+r*.16,y-r*.16],[x+r,y],[x+r*.16,y+r*.16],[x,y+r*1.35],[x-r*.16,y+r*.16]],col)}
-let animateDecorations,refreshStill
+let animateDecorations,refreshStill,mcMode
 function idleLighting(context,t){
- if(mode!=='idle'){
+ if(mode!=='idle'||mcMode?.enabled){
  context.save()
  context.scale(W/1440,H/820)
  if(!renderIn3D())animateDecorations(context,t)
@@ -272,7 +276,7 @@ function chair(a,p,scale=1,center=a.center,k=1){
  c.save();c.translate(tx,ty)
  if(p===3&&(mode==='spin'||Math.abs(bx-tx)<7*k)){
  // Keep the active number upright when the camera sees a seat edge-on.
- c.beginPath();c.roundRect(-10*k,-8*k,20*k,16*k,5*k)
+ c.beginPath();roundedRect(c,-10*k,-8*k,20*k,16*k,5*k)
  c.fillStyle='#231810';c.fill();c.strokeStyle='#ffdb81';c.lineWidth=k;c.stroke()
  }else c.rotate(Math.atan2((front?-1:1)*(by-ty),Math.abs(bx-tx)))
  c.shadowColor='#000';c.shadowBlur=1
@@ -302,7 +306,13 @@ function sectionBounds(group){
    front:group[0].pos.z-25,back:group.at(-1).pos.z+25}
 }
 function paint(){
- c=ctx;c.clearRect(0,0,W,H);if(!renderIn3D())stageFloor();c.save();layout()
+ if(renderIn3D()){
+   if(mcMode?.enabled&&mode==='idle')mcMode.repaint()
+   else auditorium.render(camera,history,null,-1)
+   refreshStill?.()
+   return
+ }
+ c=ctx;c.clearRect(0,0,W,H);stageFloor();c.save();layout()
  for(const [i,{aisles,corners}] of sectionsGeometry.entries()){
  const col=colors[i]
  const points=corners.map(([x,z])=>project(projectionPoint.set(x,-124,z)))
@@ -312,7 +322,8 @@ function paint(){
  path(points,grad(0,220,0,680,'#131732','#080b20'),col+'99',1.6)
  for(const row of aisles)path(row.map(a=>a.aisle(0,0,28)),null,col+'55',1.6)
  }
- if(!renderIn3D())for(let a of order)chair(a,history.includes(a.id)?4:a.s)
+ const winners=new Set(history)
+ for(const a of order)chair(a,winners.has(a.id)?4:a.s)
  c.restore()
  for(let i=0;i<3;i++){
  let x=W/2+(i-1)*Math.min(W/1390,H/780)*479,y=H*.818,col=colors[i]
@@ -325,35 +336,50 @@ function paint(){
  text(names[i].toUpperCase().split('').join(' '),0,0,14,col,650)
  c.restore()
  }
- auditorium?.render(camera,history,null,-1)
  refreshStill?.()
 }
 const auditorium=createAuditorium($('#auditorium'),seats,rearWall,()=>{
  hallCamera=auditorium.available
- backdrop.hidden=hallCamera
+ scene.hidden=backdrop.hidden=hallCamera
+ if(!hallCamera)resizeFallback()
+ if(!hallCamera&&mcMode?.enabled){
+   mcMode.setEnabled(false)
+   auditorium.showMc(false)
+ }
  fitCameraToLayout()
  updateSeatAnchors()
+ updateControls()
  if(mode==='idle')paint()
  if(mode==='win')redrawWinner?.()
-})
+},lightGraphics)
 hallCamera=!!auditorium?.available
 const renderIn3D=()=>hallCamera
-backdrop.hidden=hallCamera
+scene.hidden=backdrop.hidden=hallCamera
 fitCameraToLayout()
 updateSeatAnchors()
 const gameArea=$('main')
+function resizeCanvas(canvas,ratio){
+ canvas.width=Math.max(1,Math.round(W*ratio))
+ canvas.height=Math.max(1,Math.round(H*ratio))
+ canvas.getContext('2d').setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
+}
+function resizeFallback(){
+ const ratio=lightGraphics?Math.min(1,Math.sqrt(650000/(W*H))):Math.min(devicePixelRatio*1.5,2.5)
+ resizeCanvas(backdrop,ratio)
+ resizeCanvas(scene,ratio)
+ c=backdrop.getContext('2d');stage()
+}
 function size(){
  const bounds=gameArea.getBoundingClientRect()
- W=bounds.width;H=bounds.height;dpr=Math.min(devicePixelRatio*1.5,2.5)
- for(const el of [backdrop,scene,fx]){
- // Bound the moving canvas fill cost on Retina displays and 4K projectors.
- const ratio=el===fx?Math.min(devicePixelRatio,Math.sqrt(2600000/(W*H))):dpr
- el.width=Math.round(W*ratio);el.height=Math.round(H*ratio)
- el.getContext('2d').scale(el.width/W,el.height/H)
- }
+ W=bounds.width;H=bounds.height
+ if(!W||!H)return
+ // Keep the spotlight and confetti buffer within the device's pixel budget.
+ const fxRatio=lightGraphics?Math.min(1,Math.sqrt(650000/(W*H))):Math.min(devicePixelRatio,Math.sqrt(2600000/(W*H)))
+ resizeCanvas(fx,fxRatio)
  auditorium?.resize(W,H)
+ mcMode?.resize(W,H)
  $('#snow').width=W;$('#snow').height=H
- c=backdrop.getContext('2d');c.clearRect(0,0,W,H);stage()
+ if(!renderIn3D())resizeFallback()
  paint()
 }
 new ResizeObserver(()=>{
@@ -371,6 +397,7 @@ const fullscreenControl=$('#fullscreen-control')
 const historyControl=$('#history-control')
 const resetControl=$('#reset-control')
 const layoutControl=$('#seat-layout-control')
+const mcControl=$('#mc-control')
 function updateControls(){
  const idle=mode==='idle'
  drawControls.forEach((button,i)=>{button.disabled=!idle||dialog.open||layoutDialog.open||!pool(i).length})
@@ -380,6 +407,10 @@ function updateControls(){
  historyControl.querySelector('span').textContent=dialog.open?'Close history':'History'
  resetControl.disabled=!idle||layoutDialog.open||!history.length
  layoutControl.disabled=!idle||dialog.open
+ mcControl.disabled=!hallCamera||!idle||dialog.open||layoutDialog.open
+ mcControl.title=hallCamera?'Walk around the venue and run the draw from the stage':'MC Mode requires WebGL'
+ mcControl.setAttribute('aria-pressed',String(mcMode.enabled))
+ mcMode.sync(idle,drawControls.map(button=>button.disabled))
  resetControl.querySelector('span').textContent=resetPending?'Confirm reset':'Reset'
  soundControl.setAttribute('aria-pressed',String(sound))
  soundControl.querySelector('span').textContent=sound?'Sound on':'Sound off'
@@ -399,14 +430,25 @@ function pick(n){
  return buf[0]%n
 }
 const duration=20000,zoomLength=4400,lockTime=duration-zoomLength
+function flightFrameDue(now){
+ if(lightGraphics&&now-lastFlightFrame<30)return false
+ lastFlightFrame=now
+ return true
+}
 function draw(i){
  if(mode!=='idle'||dialog.open||layoutDialog.open)return
  const list=pool(i);if(!list.length)return
+ if(mcMode.enabled){
+   resetCamera()
+   lobbyEye.copy(home)
+   lobbyAim.copy(homeTarget)
+ }
  active=i;mode='spin';refresh()
  const win=list[pick(list.length)]
  score(sound,duration/1000,lockTime/1000)
  const start=performance.now()
  stamp=start+duration-zoomLength
+ lastFlightFrame=-Infinity
  $('main').classList.add('drawing','suspense')
  let highlighted, nextHighlight=0, revealOrigin
  const center=list.reduce((sum,seat)=>sum.add(seat.pos),new Vector3()).divideScalar(list.length)
@@ -419,7 +461,7 @@ function draw(i){
  reveal(now,win,revealOrigin)
  return
  }
- if(!reduced.matches||elapsed>=nextHighlight){
+ if((!reduced.matches||elapsed>=nextHighlight)&&flightFrameDue(now)){
  const target=orbit(elapsed,focus)
  revealOrigin={
    eye:camera.position.clone(),
@@ -512,7 +554,7 @@ function fly(ms,lit,zoom=0,returnProgress=0,originAnchor=lit.startPoint){
  const pulse=reduced.matches?0:Math.exp(-9*(t%.4))
  c=overlay;c.clearRect(0,0,W,H)
  if(!renderIn3D()){c.fillStyle=grad(0,0,0,H,'#05201b00','#10483c35','#02141355');c.fillRect(0,0,W,H)}
- if(!reduced.matches)wash(c,W,H,t)
+ if(!reduced.matches)wash(c,W,H,t,lightGraphics)
  c.save();layout()
  // Compose the seat along a continuous screen path while perspective changes.
  let dx=0,dy=0
@@ -525,7 +567,7 @@ function fly(ms,lit,zoom=0,returnProgress=0,originAnchor=lit.startPoint){
  }
  c.globalAlpha=Math.max(0,1-zoom*1.8)
  if(zoom<.55){
- for(let j=0;j<100;j++){
+ for(let j=0;j<(lightGraphics?38:100);j++){
  const [x,y]=project(projectionPoint.set(j*137%2000-1000,420-(j*79+t*32)%670,j*97%980-620))
  glow(x,y,3+j%5,'#ffda8766')
  if(j%4===0)sparkle(x,y,3,'#fff3c5')
@@ -550,11 +592,12 @@ function fly(ms,lit,zoom=0,returnProgress=0,originAnchor=lit.startPoint){
  if(renderIn3D())auditorium.render(camera,history,lit,active,dx,dy,t,zoom>.65,(mode==='win'||mode==='returning'),reduced.matches,returnProgress)
  else {
  const ordered=seats.map(a=>({a,depth:-projectionPoint.copy(a.pos).applyMatrix4(camera.matrixWorldInverse).z})).sort((a,b)=>b.depth-a.depth)
+ const winners=new Set(history)
  for(const {a,depth} of ordered){
  if(a===lit||depth<75)continue
  const [x,y]=a.point(0,26,0)
  if(Math.abs(x-720)>Math.max(800,W/H*410)+600||y< -450||y>1300)continue
- const p=history.includes(a.id)?4:a.s
+ const p=winners.has(a.id)?4:a.s
  c.globalAlpha=active===3||a.s===active?.92:.32
  const [light,mid,base,dark,black]=palette[p],f=a.point
  // Lower detail during flight keeps the moving rows inexpensive to draw.
@@ -568,7 +611,7 @@ function fly(ms,lit,zoom=0,returnProgress=0,originAnchor=lit.startPoint){
  path([f(u,38,5),f(u,38,12),f(u,9,12),f(u,9,5)],dark)
  path([f(u-3,13,-17),f(u-3,0,-19)],null,'#24282c',1.8*D/depth)
  }
- panelFace(f,panel(p,a.j+1),front?5:12)
+ if(!lightGraphics)panelFace(f,panel(p,a.j+1),front?5:12)
  if(front)cushion()
  }
  c.globalAlpha=1
@@ -637,7 +680,7 @@ function spotlight(seat,zoom,flightTime){
  }
  if(!renderIn3D())chair(seat,3,scale,anchor,k)
  else if(mode==='spin'){
- c.beginPath();c.roundRect(x-10*k,y-8*k,20*k,16*k,4*k)
+ c.beginPath();roundedRect(c,x-10*k,y-8*k,20*k,16*k,4*k)
  c.fillStyle='#271a12';c.fill();c.strokeStyle='#ffe19a';c.lineWidth=k*.7;c.stroke()
  text(seat.j+1,x,y,12*k,'#ffe6a0')
  }
@@ -720,7 +763,7 @@ function reveal(now,a,origin){
  const raw=Math.min(1,(now-stamp)/zoomLength)
  // Start moving on the very first frame, then ease into the final composition.
  const m=reduced.matches?1:raw+raw*(1-raw)*(1.36*raw-.36)
- if(raw<1)closeup(a,m,raw*zoomLength,0,origin)
+ if(raw<1&&flightFrameDue(now))closeup(a,m,raw*zoomLength,0,origin)
  if(raw<1){frame=requestAnimationFrame(v=>reveal(v,a,origin));return}
  history.push(a.id);store()
  $('main').classList.remove('drawing');$('main').classList.add('reveal')
@@ -732,10 +775,10 @@ function reveal(now,a,origin){
  const t=(v-start)/1000
  if(!reduced.matches)frame=requestAnimationFrame(celebrate)
  // After the confetti, keep a slower, continuous orbit around the front.
- if(t>4&&v-last<32)return
+ if((lightGraphics||t>4)&&v-last<32)return
  last=v
  closeup(a,1,zoomLength+(reduced.matches?0:v-start))
- if(!reduced.matches&&t<3.7)fountains(c,W,H,t)
+ if(!reduced.matches&&t<3.7)fountains(c,W,H,t,lightGraphics)
  drawWinnerCaption(a,reduced.matches?1:1-(1-Math.min(1,t/.42))**3)
  if(!reduced.matches&&t<1.1){
  for(let j=0;j<48;j++){
@@ -745,7 +788,7 @@ function reveal(now,a,origin){
  }
  c.globalAlpha=1
  }
- if(!reduced.matches&&t<4)for(let k=0;k<160;k++){
+ if(!reduced.matches&&t<4)for(let k=0;k<(lightGraphics?62:160);k++){
  let u=t*(.76+(k%9)*.05),x=W/2+Math.sin(k*37)*W*.55*u,y=H*(.45-(.38+k%11*.07)*u+.34*u*u)
  if(Math.abs(x-W/2)<H*.15)continue
  c.save();c.translate(x,y);c.rotate(k+u*5);c.fillStyle=colors[k%4];c.fillRect(0,0,6*Math.cos(u*7+k),11);c.restore()
@@ -760,11 +803,12 @@ function reveal(now,a,origin){
  if(mode!=='returning')return
  const p=Math.min(1,(now-started)/1650)
  if(p===1||reduced.matches){finishReturn();return}
+ frame=requestAnimationFrame(transition)
+ if(!flightFrameDue(now))return
  const eased=p*p*(3-2*p)
  closeup(a,1-eased,elapsed,eased)
  const captionFade=Math.max(0,1-p*2.7)
  if(captionFade>0)drawWinnerCaption(a,captionFade*initialOpacity)
- frame=requestAnimationFrame(transition)
  }
  frame=requestAnimationFrame(transition)
  }
@@ -857,6 +901,27 @@ soundControl.addEventListener('click',toggleSound)
 fullscreenControl.addEventListener('click',toggleFullscreen)
 historyControl.addEventListener('click',toggleHistory)
 resetControl.addEventListener('click',()=>resetPending?clearHistory():requestReset())
+mcMode=createMcMode({
+ viewport:gameArea,camera,setFov:setCameraFov,draw,reduced,touch,lightGraphics,
+ mayWalk:()=>!dialog.open&&!layoutDialog.open&&!phoneDialog.open,
+ render(time,player){
+   auditorium?.poseMc(player)
+   if(player)auditorium.render(camera,history,null,-1,0,0,time,false,false,reduced.matches)
+ }
+})
+mcMode.setLayout(seats,rearWall)
+mcControl.addEventListener('click',()=>{
+ const enabled=!mcMode.enabled
+ mcMode.setEnabled(enabled)
+ auditorium.showMc(enabled)
+ updateControls()
+ if(enabled)refreshStill?.()
+ else{
+   lobbyStartedAt=undefined
+   resetCamera()
+   paint()
+ }
+})
 setupSeatLayoutEditor({
  getLayout:()=>rows,
  isIdle:()=>mode==='idle'&&!dialog.open,
@@ -866,13 +931,14 @@ setupSeatLayoutEditor({
    rows=next
    positionSeats()
    auditorium?.replaceSeats(seats,rearWall)
+   mcMode.setLayout(seats,rearWall)
    lobbyStartedAt=undefined
    paint()
    refresh()
  }
 })
 window.addEventListener('keydown',event=>{
- if($('#phone-pairing').open||layoutDialog.open)return
+ if(phoneDialog.open||layoutDialog.open)return
  if(dialog.open&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
  if(event.key==='Escape'){
  event.preventDefault()
@@ -930,4 +996,4 @@ function runPhoneAction(action){
  return ''
 }
 const publishPhoneState=setupPhoneRemote({snapshot:phoneState,act:runPhoneAction,unlockSound})
-size();refresh();refreshStill=snow($('#snow'),reduced,idleLighting)
+size();refresh();refreshStill=snow($('#snow'),reduced,idleLighting,lightGraphics)

@@ -10,10 +10,11 @@ const trousers=['#252c3b','#374451','#534735','#332b39']
 const easeHands=t=>t*t*(3-2*t)
 const hairColors=['#251b18','#583524','#2e2220','#8a5d40','#17181d','#424147']
 
-export function createAudience(world,seats){
+export function createAudience(world,seats,lightGraphics){
   const material=new MeshStandardMaterial({roughness:.86})
-  const sphere=new SphereGeometry(1,10,7)
-  const capsule=new CapsuleGeometry(.5,1,3,6)
+  const sphere=lightGraphics?new SphereGeometry(1,7,5):new SphereGeometry(1,10,7)
+  const capsule=lightGraphics?new CapsuleGeometry(.5,1,2,5):new CapsuleGeometry(.5,1,3,6)
+  const faceDetail=lightGraphics?new SphereGeometry(1,5,3):sphere
   const count=seats.length
   const transform=new Object3D()
   const point=new Vector3()
@@ -34,12 +35,12 @@ export function createAudience(world,seats){
   const hips=batch(sphere,1)
   const head=batch(sphere,1)
   const hair=batch(sphere,1)
-  const nose=batch(sphere,1)
-  const eyes=batch(sphere,2)
+  const nose=batch(faceDetail,1)
+  const eyes=batch(faceDetail,2)
   const smileShape=new QuadraticBezierCurve3(
     new Vector3(-1.15,0,.22),new Vector3(0,-1.15,-.11),new Vector3(1.15,0,.22)
   )
-  const smile=batch(new TubeGeometry(smileShape,9,.17,5,false),1)
+  const smile=batch(new TubeGeometry(smileShape,lightGraphics?5:9,.17,lightGraphics?3:5,false),1)
   const sleeves=batch(capsule,2)
   const forearms=batch(capsule,2)
   const hands=batch(sphere,2)

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>NLF CCV LUCKYDRAW • Lucky Seat • Christmas Edition</title>
     <style>
       * {
@@ -18,15 +18,19 @@
         overflow: hidden;
         display: grid;
         place-items: center;
-        height: 100dvh;
+        height: var(--viewport-height);
         background: #05080c;
         --control-height: 66px;
+        --viewport-height: 100vh;
+      }
+      @supports (height: 100dvh) {
+        body { --viewport-height: 100dvh; }
       }
       :root:fullscreen {
         background: #05080c;
       }
       .game-shell {
-        width: min(100vw, calc((100dvh - var(--control-height)) * 19 / 8));
+        width: min(100vw, calc((var(--viewport-height) - var(--control-height)) * 19 / 8));
       }
       .control-deck {
         position: relative;
@@ -35,7 +39,7 @@
       .controls {
         height: var(--control-height);
         display: grid;
-        grid-template-columns: repeat(11, minmax(0, 1fr));
+        grid-template-columns: repeat(12, minmax(0, 1fr));
         gap: 6px;
         padding: 10px;
         background: #0e1920;
@@ -57,6 +61,7 @@
       dialog ol:focus-visible { outline: 2px solid #f9cd75; outline-offset: 2px; }
       .controls #draw-all { border-color: #d3ad60; color: #ffe3a2; }
       .controls #lobby-control:enabled { background: #e6c27b; color: #251c0e; }
+      .controls #mc-control[aria-pressed="true"] { border-color: #e4bd70; color: #ffe1a6; background: #343022; }
       #phone-control { border-color: #74bba2; }
       #fullscreen-control[data-remote-request] { outline: 2px solid #f9cd75; }
       #phone-pairing {
@@ -64,7 +69,7 @@
         inset: 0;
         margin: auto;
         max-width: min(92vw, 400px);
-        max-height: 92dvh;
+        max-height: calc(var(--viewport-height) * .92);
         overflow: auto;
       }
       #phone-qr { display: block; width: min(100%, 260px); margin: 12px auto; }
@@ -116,6 +121,68 @@
         overflow: hidden;
         clip-path: inset(50%);
       }
+      .mc-exploring { cursor: grab; touch-action: none; }
+      .mc-exploring.mc-dragging { cursor: grabbing; }
+      #mc-layer {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      #mc-help {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 7px 10px;
+        border: 1px solid #9ab8b166;
+        border-radius: 8px;
+        background: #0b191eea;
+        color: #edf7f3;
+        font-size: 12px;
+      }
+      #mc-help kbd { color: #ffdda0; font: 700 12px system-ui, sans-serif; }
+      #mc-touch-controls { display: none; }
+      #mc-console {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 280px;
+        height: 176px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: auto 1fr 1fr;
+        gap: 8px;
+        padding: 12px;
+        transform-origin: 0 0;
+        pointer-events: auto;
+        background: linear-gradient(138deg, #172d38, #101f28);
+        border: 2px solid #6d8b91;
+        border-radius: 6px;
+        cursor: default;
+      }
+      #mc-console-label {
+        grid-column: 1 / -1;
+        color: #c3e4e3;
+        font: 700 17px system-ui, sans-serif;
+      }
+      #mc-console button {
+        background: #22434c;
+        color: #fff9ed;
+        border: 1px solid #8daba966;
+        border-radius: 6px;
+        font: 700 19px system-ui, sans-serif;
+        cursor: pointer;
+      }
+      #mc-console button:last-child { color: #2b2115; background: #e5bf77; border-color: #f5dcab; }
+      #mc-console button:hover:enabled { background: #34606b; }
+      #mc-console button:last-child:hover:enabled { background: #f9d697; }
+      #mc-console button:disabled { opacity: .4; cursor: default; }
+      #mc-console button:focus-visible { outline: 3px solid #a4f0e8; outline-offset: 2px; }
       dialog {
         position: absolute;
         inset: auto 10px calc(100% + 8px) auto;
@@ -137,7 +204,7 @@
         inset: 0;
         margin: auto;
         width: min(830px, calc(100vw - 24px));
-        max-height: calc(100dvh - 32px);
+        max-height: calc(var(--viewport-height) - 32px);
         overflow: auto;
         padding: clamp(16px, 3vw, 28px);
         background: #102227;
@@ -186,7 +253,7 @@
       ol {
         padding: 0;
         list-style: none;
-        max-height: min(42dvh, 250px);
+        max-height: min(calc(var(--viewport-height) * .42), 250px);
         overflow: auto;
       }
       li {
@@ -227,14 +294,91 @@
           transition: none;
         }
       }
+      @media (pointer: coarse) {
+        body {
+          --control-height: 105px;
+          padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        }
+        .game-shell { width: min(100%, calc((var(--viewport-height) - var(--control-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 19 / 8)); }
+        .controls { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 5px; }
+        .controls button { min-height: 44px; padding: 3px 2px; }
+        .controls kbd, #mc-help { display: none; }
+        #history-dialog { max-height: min(calc(var(--viewport-height) * .44), 320px); overflow: auto; padding: 16px; }
+        #mc-touch-controls {
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          position: absolute;
+          right: 10px;
+          bottom: 10px;
+          left: 10px;
+          pointer-events: none;
+        }
+        #mc-move, #mc-jump {
+          display: grid;
+          place-items: center;
+          color: #fff7e7;
+          background: #11232de8;
+          border: 1px solid #94bdbba0;
+          pointer-events: auto;
+          touch-action: none;
+          user-select: none;
+          -webkit-user-select: none;
+        }
+        #mc-move { width: 84px; height: 84px; border-radius: 50%; }
+        #mc-stick { width: 35px; height: 35px; background: #91c2bc; border-radius: 50%; pointer-events: none; }
+        #mc-jump { min-width: 60px; min-height: 48px; border-radius: 12px; font: 700 14px system-ui, sans-serif; }
+        #mc-touch-controls p {
+          align-self: flex-end;
+          margin: 0 0 4px;
+          padding: 4px 7px;
+          border-radius: 6px;
+          background: #0e1f26d6;
+          font-size: 11px;
+        }
+        #mc-console {
+          top: 7px;
+          left: 50%;
+          width: min(95%, 350px);
+          height: auto;
+          padding: 6px;
+          gap: 5px;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          grid-template-rows: auto auto;
+          transform: translateX(-50%);
+        }
+        #mc-console-label { font-size: 12px; }
+        #mc-console button { min-height: 44px; padding: 2px; font-size: 12px; }
+      }
+      @media (pointer: coarse) and (orientation: portrait) {
+        body { height: auto; min-height: var(--viewport-height); overflow: auto; }
+        .game-shell { width: 100%; max-width: 630px; }
+        main { aspect-ratio: 4 / 3; }
+        .controls { height: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 7px; }
+      }
     </style>
   </head>
   <body>
     <div class="game-shell">
-    <main aria-label="Lucky Seat">
+    <main aria-label="Lucky Seat" tabindex="-1">
       <canvas id="backdrop" aria-hidden="true"></canvas><canvas id="scene"></canvas><canvas id="auditorium" aria-hidden="true"></canvas><canvas id="snow"></canvas>
       <div id="status" role="status"></div>
       <canvas id="fx"></canvas>
+      <div id="mc-layer" hidden>
+        <p id="mc-help"><span><kbd>WASD</kbd> Move</span><span>Drag to look</span><span><kbd>Space</kbd> Jump</span></p>
+        <div id="mc-console" role="group" aria-labelledby="mc-console-label" hidden>
+          <span id="mc-console-label">Draw console</span>
+          <button type="button" data-mc-draw>Left</button>
+          <button type="button" data-mc-draw>Center</button>
+          <button type="button" data-mc-draw>Right</button>
+          <button type="button" data-mc-draw>All seats</button>
+        </div>
+        <div id="mc-touch-controls" data-mc-touch>
+          <div id="mc-move" role="group" aria-label="Movement joystick"><span id="mc-stick" aria-hidden="true"></span></div>
+          <p>Drag to look</p>
+          <button id="mc-jump" type="button">Jump</button>
+        </div>
+      </div>
     </main>
     <div class="control-deck">
       <div class="controls" role="group" aria-label="Game controls">
@@ -247,6 +391,7 @@
         <button type="button" id="fullscreen-control" aria-keyshortcuts="Control+7" aria-pressed="false"><span>Fullscreen</span><kbd aria-hidden="true">Ctrl+7</kbd></button>
         <button type="button" id="history-control" aria-keyshortcuts="Control+8" aria-controls="history-dialog" aria-expanded="false"><span>History</span><kbd aria-hidden="true">Ctrl+8</kbd></button>
         <button type="button" id="reset-control" aria-keyshortcuts="Control+9" disabled><span>Reset</span><kbd aria-hidden="true">Ctrl+9</kbd></button>
+        <button type="button" id="mc-control" aria-pressed="false">MC MODE</button>
         <button type="button" id="seat-layout-control" aria-haspopup="dialog" aria-controls="seat-layout">Seat layout</button>
         <button type="button" id="phone-control" aria-haspopup="dialog">Phone remote</button>
       </div>

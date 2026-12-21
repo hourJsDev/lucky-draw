@@ -3,7 +3,7 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, SphereGeometry, IcosahedronGeometry
 } from 'three'
 
-export function createChristmasRoom(world){
+export function createChristmasRoom(world,lightGraphics){
   const rearTrees=new Object3D()
   world.add(rearTrees)
   function batch(parent,geometry,material,items){
@@ -24,6 +24,7 @@ export function createChristmasRoom(world){
   const foreground={evergreen:[],lights:[],baubles:[],giftBoxes:[],goldRibbon:[]}
   const background={evergreen:[],lights:[],baubles:[],giftBoxes:[],goldRibbon:[]}
   const treeLocations=[[-392,-508,.76],[392,-508,.76],[-516,-481,.75],[516,-481,.75],[-525,0,.85],[525,0,.85]]
+  const branches=lightGraphics?12:24
   for(const [i,[x,z,scale]] of treeLocations.entries()){
     const parent=i<4?world:rearTrees
     const {evergreen,lights,baubles,giftBoxes,goldRibbon}=i<4?foreground:background
@@ -34,10 +35,10 @@ export function createChristmasRoom(world){
     for(let tier=0;tier<7;tier++){
       const y=base+(26+tier*13)*scale
       const radius=(46-tier*5.8)*scale
-      for(let i=0;i<24;i++){
-        const a=(i+tier*.48)*Math.PI/12
+      for(let i=0;i<branches;i++){
+        const a=(i+tier*.48)*2*Math.PI/branches
         const p={x:x+Math.cos(a)*radius*.76,y:y+(i%3-1)*3,z:z+Math.sin(a)*radius*.76}
-        evergreen.push({...p,sx:radius*.44,sy:11*scale,sz:radius*.43,rotation:a,color:i%2?'#0d3e29':'#1d653c'})
+        evergreen.push({...p,sx:radius*(lightGraphics?.53:.44),sy:11*scale,sz:radius*(lightGraphics?.53:.43),rotation:a,color:i%2?'#0d3e29':'#1d653c'})
         if(i%3===0){
           lights.push({...p,x:x+Math.cos(a)*radius,y:y+6,z:z+Math.sin(a)*radius, sx:1.3,sy:1.3,sz:1.3,color:'#ffe29d'})
           if(tier<5)baubles.push({...p,x:x+Math.cos(a)*radius*.97,y:y-6,z:z+Math.sin(a)*radius*.97,color:i%2?'#bf2335':'#d6a244'})
@@ -57,9 +58,9 @@ export function createChristmasRoom(world){
   const bulbs=new MeshBasicMaterial()
   const needle=new DodecahedronGeometry(1,0)
   const evergreenMaterial=new MeshStandardMaterial({roughness:.98})
-  const ornament=new SphereGeometry(4.35,10,7)
+  const ornament=new SphereGeometry(4.35,lightGraphics?6:10,lightGraphics?4:7)
   const ornamentMaterial=new MeshStandardMaterial({metalness:.28,roughness:.33})
-  const bulb=new SphereGeometry(2.25,8,6)
+  const bulb=new SphereGeometry(2.25,lightGraphics?5:8,lightGraphics?3:6)
   const box=new BoxGeometry(16,15,14)
   const wrapping=new MeshStandardMaterial({roughness:.52})
   const ribbon=new BoxGeometry(2.7,15.1,14.2)

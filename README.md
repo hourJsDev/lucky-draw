@@ -1,6 +1,6 @@
 # NLF CCV Lucky Draw
 
-Open **Lucky Seat.html** in desktop Chrome and click once inside the game so the page receives keyboard input. The file can run offline. The control bar is below the game. For shortcuts, use the physical **Ctrl** key, including on macOS.
+Open **Lucky Seat.html** to play offline, or open the hosted game address in a desktop or mobile browser. The control bar is below the game. On a computer, click inside the game to use the shortcuts with the physical **Ctrl** key, including on macOS.
 
 ## Run the draw
 
@@ -17,6 +17,14 @@ Open **Lucky Seat.html** in desktop Chrome and click once inside the game so the
 | **Ctrl+9** | Ask to clear all winners |
 
 Select a section in the control bar or use its shortcut to start a draw from the lobby and allow about 20 seconds for the winner announcement. Read the section, row, and seat shown on the winner screen. Left and right are from the stage looking toward the audience, and Row 1 is closest to the stage. Choose Continue or press Ctrl+5 once the celebration is finished. The camera pulls back to the lobby in the same page.
+
+## Host from the stage in MC Mode
+
+Click **MC MODE** below the game to step onto the stage. Use **WASD** to walk, or use **Up** and **Down** to move and **Left** and **Right** to turn. Drag the view to look up, down, or around. Press **Space** to jump. Walk through the aisles or use the steps to reach the stage.
+
+Approach the stage console from the audience side and click **Left**, **Center**, **Right**, or **All seats**. The draw uses the same eligible seats and winner history as the regular view. Choose **Continue** after the reveal to return to your position. Click **MC MODE** again to return to the regular lobby view. MC Mode requires WebGL 2.
+
+On a phone, drag the joystick to walk, drag the scene to look around, and tap **Jump**. The draw console uses larger touch buttons when you approach it. The game fits portrait and landscape screens and automatically reduces rendering detail on phones and browsers that report less available memory or fewer CPU cores. Browsers without WebGL 2 can run the regular draw using Canvas 2D.
 
 ## Manage winner history
 

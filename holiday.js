@@ -102,7 +102,7 @@ export function decorate(c){
  }
 }
 // Share one animation loop for the idle lighting, ornaments and snowfall.
-export function snow(canvas,reduce,idle){
+export function snow(canvas,reduce,idle,lightGraphics){
  const ctx=canvas.getContext('2d')
  let last=-Infinity,frame
  function snowFrame(t){
@@ -112,7 +112,7 @@ export function snow(canvas,reduce,idle){
  const w=canvas.width,h=canvas.height
  ctx.clearRect(0,0,w,h)
  if(!idle(ctx,reduce.matches?0:t/1000))return
- for(let i=0;i<156;i++){
+ for(let i=0;i<(lightGraphics?54:156);i++){
  const z=(i*53%97)/97,x=(i*.618%1)*w+Math.sin(i+t*.0005)*18,y=(i*.819+t*.000045*(.35+z))%1*h
  ctx.fillStyle='rgba(239,254,255,'+((.23+.6*z)*(y>h*.27&&y<h*.77?.26:1))+')'
  ctx.beginPath();ctx.arc(x,y,.5+z*z*1.8,0,2*Math.PI);ctx.fill()

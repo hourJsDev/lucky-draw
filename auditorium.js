@@ -3,6 +3,8 @@ import {createGiftScene,giftCue} from './gift-scene.js'
 import {createAudience} from './audience.js'
 import {createVenue,room} from './venue.js'
 import {createStage} from './stage.js'
+import {createMcScene} from './mc-scene.js'
+import {roundedRect} from './canvas-path.js'
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Matrix4, Object3D, InstancedMesh,
   Mesh, MeshStandardMaterial, MeshBasicMaterial, Color, BoxGeometry,
@@ -18,10 +20,10 @@ const seatBlue = '#235477'
 const spentColor = '#343944'
 const goldColor = '#ffc86e'
 
-export function createAuditorium(canvas, seats, rearWall, onAvailability) {
+export function createAuditorium(canvas, seats, rearWall, onAvailability,lightGraphics) {
   let renderer
   try {
-    renderer = new WebGLRenderer({canvas, alpha: true, antialias: true})
+    renderer = new WebGLRenderer({canvas, alpha: true, antialias: !lightGraphics})
   } catch {
     return null
   }
@@ -39,7 +41,7 @@ export function createAuditorium(canvas, seats, rearWall, onAvailability) {
 
   const world = new Scene()
   const venue=createVenue(world)
-  const decorations=createChristmasRoom(world)
+  const decorations=createChristmasRoom(world,lightGraphics)
   venue.resize(rearWall)
   decorations.resize(rearWall)
   const view = new PerspectiveCamera()
@@ -60,19 +62,22 @@ export function createAuditorium(canvas, seats, rearWall, onAvailability) {
   spot.visible = false
   world.add(spot, spot.target)
 
-  const fabric=document.createElement('canvas')
-  fabric.width=fabric.height=32
-  const weave=fabric.getContext('2d')
-  for(let y=0;y<32;y++){
-    for(let x=0;x<32;x++){
-      const thread=138+25*Math.sin(x*Math.PI*.5)+18*Math.cos(y*Math.PI*.5+x*Math.PI)
-      weave.fillStyle='rgb('+[thread,thread,thread].join(',')+')'
-      weave.fillRect(x,y,1,1)
+  let bump=null
+  if(!lightGraphics){
+    const fabric=document.createElement('canvas')
+    fabric.width=fabric.height=32
+    const weave=fabric.getContext('2d')
+    for(let y=0;y<32;y++){
+      for(let x=0;x<32;x++){
+        const thread=138+25*Math.sin(x*Math.PI*.5)+18*Math.cos(y*Math.PI*.5+x*Math.PI)
+        weave.fillStyle='rgb('+[thread,thread,thread].join(',')+')'
+        weave.fillRect(x,y,1,1)
+      }
     }
+    bump=new CanvasTexture(fabric)
+    bump.wrapS=bump.wrapT=RepeatWrapping
+    bump.repeat.set(5,5)
   }
-  const bump=new CanvasTexture(fabric)
-  bump.wrapS=bump.wrapT=RepeatWrapping
-  bump.repeat.set(5,5)
   const cloth = new MeshStandardMaterial({roughness: .86,bumpMap:bump,bumpScale:.36})
   const welt = new MeshStandardMaterial({roughness: .74,bumpMap:bump,bumpScale:.25})
   const metal = new MeshStandardMaterial({color: '#313538', roughness: .43, metalness: .67})
@@ -85,6 +90,7 @@ export function createAuditorium(canvas, seats, rearWall, onAvailability) {
     bevel.dispose()
     return indexed
   }
+  const upholsteredPart=lightGraphics?(x,y,z)=>new BoxGeometry(x,y,z):rounded
   const up = new Vector3(0,1,0)
   const contactTile=document.createElement('canvas')
   contactTile.width=contactTile.height=64
@@ -112,15 +118,15 @@ export function createAuditorium(canvas, seats, rearWall, onAvailability) {
       return {instances, count: offsets.length}
     }
     const upholstery = [
-      part(rounded(30,34,7,3.2),cloth,[[0,25,7,-.11]],true),
-      part(rounded(29,7,26,3.3),cloth,[[0,13,-8]],true),
-      part(rounded(26,28,2.4,1.1),welt,[[0,25,10,-.11],[0,25,4,-.11]],true)
+      part(upholsteredPart(30,34,7,3.2),cloth,[[0,25,7,-.11]],true),
+      part(upholsteredPart(29,7,26,3.3),cloth,[[0,13,-8]],true),
+      part(upholsteredPart(26,28,2.4,1.1),welt,[[0,25,10,-.11],[0,25,4,-.11]],true)
     ]
-    const brass = part(rounded(17,12,1.1,.53),trim,[[0,25,12.4],[0,25,1.6]],true)
-    part(rounded(2.4,16,2.6,1.1),metal,[[-14,8,-16],[14,8,-16],[-14,8,7],[14,8,7]])
+    const brass = part(upholsteredPart(17,12,1.1,.53),trim,[[0,25,12.4],[0,25,1.6]],true)
+    part(upholsteredPart(2.4,16,2.6,1.1),metal,[[-14,8,-16],[14,8,-16],[-14,8,7],[14,8,7]])
     part(new BoxGeometry(31,3.2,4),metal,[[0,10,-17]])
     part(new BoxGeometry(3.2,1.5,3.2),metal,[[-14,1,-16],[14,1,-16],[-14,1,7],[14,1,7]])
-    part(new PlaneGeometry(42,48),contact,[[0,room.floor+1.2-seats[0].pos.y,-6,-Math.PI/2]])
+    if(!lightGraphics)part(new PlaneGeometry(42,48),contact,[[0,room.floor+1.2-seats[0].pos.y,-6,-Math.PI/2]])
 
     const numeralPlane = new PlaneGeometry(15.2,10.4)
     const columns = Math.max(...seats.map(seat=>seat.n))
@@ -133,7 +139,7 @@ export function createAuditorium(canvas, seats, rearWall, onAvailability) {
       const pen=tile.getContext('2d')
       pen.fillStyle='#191916'
       pen.beginPath()
-      pen.roundRect(0,0,128,88,18)
+      roundedRect(pen,0,0,128,88,18)
       pen.fill()
       pen.font='bold 65px Arial'
       pen.textAlign='center'
@@ -153,13 +159,14 @@ export function createAuditorium(canvas, seats, rearWall, onAvailability) {
       })
       group.add(labels)
     }
-    return {group,upholstery,brass,renderAudience:createAudience(group,seats)}
+    return {group,upholstery,brass,renderAudience:createAudience(group,seats,lightGraphics)}
   }
 
   let seating = buildSeating(seats)
   world.add(seating.group)
 
-  const stage=createStage(world)
+  const stage=createStage(world,lightGraphics)
+  const mc=createMcScene(world)
 
   const particleTile=document.createElement('canvas')
   particleTile.width=particleTile.height=32
@@ -197,7 +204,7 @@ export function createAuditorium(canvas, seats, rearWall, onAvailability) {
   cross.add(crossGlow)
   world.add(cross)
 
-  const flakes=new Float32BufferAttribute(new Float32Array(180*3),3)
+  const flakes=new Float32BufferAttribute(new Float32Array((lightGraphics?60:180)*3),3)
   const cloud=new Points(new BufferGeometry().setAttribute('position',flakes),new PointsMaterial({
     map:particleMap,color:'#fff2d3',size:8,transparent:true,opacity:.6,depthWrite:false
   }))
@@ -240,6 +247,8 @@ export function createAuditorium(canvas, seats, rearWall, onAvailability) {
 
   return {
     get available(){return available},
+    showMc:mc.show,
+    poseMc:mc.pose,
     replaceSeats(nextSeats,rearWall){
       const next=buildSeating(nextSeats)
       const old=seating.group
@@ -265,7 +274,8 @@ export function createAuditorium(canvas, seats, rearWall, onAvailability) {
     resize(w,h){
       width=w
       height=h
-      renderer.setDrawingBufferSize(w,h,Math.min(devicePixelRatio,Math.sqrt(2400000/(w*h))))
+      const pixels=lightGraphics?650000:2400000
+      renderer.setDrawingBufferSize(w,h,Math.min(devicePixelRatio,lightGraphics?1.1:Infinity,Math.sqrt(pixels/(w*h))))
     },
     render(camera, won, selected, active, dx=0, dy=0, time=0, closeup=false,celebrating=false,reduced=false,returnProgress=0){
       if(!available)return

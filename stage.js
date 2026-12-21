@@ -6,6 +6,7 @@ import {room} from './venue.js'
 
 const curtainZ=room.front+38
 export const stageRigFront=curtainZ+47
+export const stageDeck={top:-106,back:curtainZ-22,lip:-262,halfWidth:450,stairX:416,stairHalfWidth:26.5,stepDepths:[43,30,17]}
 
 let stageArtwork
 export function screenArtwork(){
@@ -59,13 +60,12 @@ export function screenArtwork(){
   return canvas
 }
 
-export function createStage(world){
+export function createStage(world,lightGraphics){
   const stage=new Object3D()
   world.add(stage)
-  const deckY=-106
+  const {top:deckY,lip,halfWidth,stairX,stairHalfWidth,stepDepths}=stageDeck
   const back=curtainZ
-  const lip=-262
-  const width=900
+  const width=halfWidth*2
   const deck=new MeshStandardMaterial({color:'#2a2d32',roughness:.89})
   const fascia=new MeshStandardMaterial({color:'#11151a',roughness:.85})
   const frame=new MeshStandardMaterial({color:'#202832',metalness:.42,roughness:.48})
@@ -95,15 +95,14 @@ export function createStage(world){
     return mesh
   }
 
-  const platformDepth=lip-back+22
+  const platformDepth=lip-stageDeck.back
   const platformCenter=lip-platformDepth/2
   const rise=deckY-room.floor
   box(fascia,width,rise-2,platformDepth,0,room.floor+(rise-2)/2,platformCenter)
   box(deck,width+1,2,platformDepth+1,0,deckY-1,platformCenter)
-  for(let i=0;i<3;i++){
-    const height=(i+1)*rise/3
-    const depth=43-i*13
-    box(deck,53,height,depth,width/2-34,room.floor+height/2,lip+depth/2)
+  for(const [i,depth] of stepDepths.entries()){
+    const height=(i+1)*rise/stepDepths.length
+    box(deck,stairHalfWidth*2,height,depth,stairX,room.floor+height/2,lip+depth/2)
   }
 
   const curtainHeight=room.ceiling-deckY-2
@@ -163,17 +162,18 @@ export function createStage(world){
       {x:side*317,y:-42,rx:12,ry:22,palette:1})
   }
   const bases=[],tinsel=[]
+  const strands=lightGraphics?12:26
   for(const [i,{x,y,rx,ry,palette}] of rings.entries()){
     const colors=palettes[palette]
     bases.push({x,y,z:back+29,sx:rx,sy:ry,sz:rx,color:colors[0]})
-    for(let k=0;k<26;k++){
-      const angle=(k/26)*Math.PI*2
+    for(let k=0;k<strands;k++){
+      const angle=(k/strands)*Math.PI*2
       const radius=1+.12*Math.sin(i*2.7+k*8.2)
       tinsel.push({x:x+rx*radius*Math.cos(angle),y:y+ry*radius*Math.sin(angle),z:back+30+(k%3)*1.2,
         sx:3+(k%3),sy:1.5+(k%4)*.6,sz:2.2,rotation:k*2.4,color:colors[(i+k*5)%3]})
     }
   }
-  batch(new TorusGeometry(1,.15,5,18),new MeshStandardMaterial({roughness:.63,metalness:.2}),bases)
+  batch(new TorusGeometry(1,.15,lightGraphics?4:5,lightGraphics?12:18),new MeshStandardMaterial({roughness:.63,metalness:.2}),bases)
   batch(new DodecahedronGeometry(1,0),new MeshStandardMaterial({roughness:.56,metalness:.23}),tinsel)
 
   const fixtures=[],leds=[]

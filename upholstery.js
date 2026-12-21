@@ -1,3 +1,5 @@
+import {roundedRect} from './canvas-path.js'
+
 // Draw one high-resolution fabric surface per color, then reuse it on the 3D seat backs.
 const fabrics=new Map()
 export function upholstery(colors,number){
@@ -58,10 +60,10 @@ export function upholstery(colors,number){
  }
  // Recessed, brass-edged number plate.
  const w=233
- p.beginPath();p.roundRect(192-w/2,90,w,180,49)
+ p.beginPath();roundedRect(p,192-w/2,90,w,180,49)
  p.shadowColor='#000b';p.shadowBlur=17;p.shadowOffsetY=10;p.fillStyle=metal;p.fill()
  p.shadowBlur=p.shadowOffsetY=0
- p.beginPath();p.roundRect(192-w/2+7,97,w-14,166,43)
+ p.beginPath();roundedRect(p,192-w/2+7,97,w-14,166,43)
  p.fillStyle=gradient(0,97,0,263,'#141518','#343336','#1a1617','#100e11');p.fill()
  p.strokeStyle='#ffefaeaa';p.lineWidth=2;p.stroke()
  fabrics.set(colors,canvas)
